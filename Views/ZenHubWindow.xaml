@@ -75,7 +75,7 @@
                         </Border>
                         <TextBlock Text="Zen Gadgets" Foreground="#F8FAFC" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
                         <Border CornerRadius="8" Background="#1838BDF8" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="v1.1" Foreground="#38BDF8" FontSize="10" FontWeight="SemiBold"/>
+                            <TextBlock Text="v1.2" Foreground="#38BDF8" FontSize="10" FontWeight="SemiBold"/>
                         </Border>
                     </StackPanel>
 
@@ -188,7 +188,7 @@
                         </ScrollViewer>
 
                         <!-- Sidebar Live Status -->
-                        <Border Grid.Row="1" Background="#121B2C" BorderBrush="#2694A3B8" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,8,0,0">
+                        <Border x:Name="SideLiveStatusBox" Grid.Row="1" Background="#121B2C" BorderBrush="#2694A3B8" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,8,0,0">
                             <StackPanel>
                                 <TextBlock Text="LIVE STATUS" Foreground="#64748B" FontSize="9.5" FontWeight="Bold" Margin="0,0,0,4"/>
                                 <Grid Margin="0,0,0,2.5">
@@ -214,13 +214,29 @@
                     <!-- PAGE: Home (2x3 Gadget Grid) -->
                     <ScrollViewer x:Name="PageHome" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <TextBlock Text="Zen Gadgets" Foreground="#F8FAFC" FontSize="20" FontWeight="Bold"/>
-                            <TextBlock Text="6 つの軽量ネイティブツールを 1 つのパッケージに。トレイ常駐でも個別ウィンドウでも使えます。"
-                                       Foreground="#94A3B8" FontSize="12" Margin="0,3,0,14"/>
+                            <Grid Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="Zen Gadgets" Foreground="#F8FAFC" FontSize="20" FontWeight="Bold"/>
+                                    <TextBlock Text="使いたいガジェットだけ ON にして使える、超軽量ネイティブユーティリティ集。"
+                                               Foreground="#94A3B8" FontSize="12" Margin="0,3,0,0"/>
+                                </StackPanel>
+                                <Button HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Style="{StaticResource PillToggleButtonStyle}" Content="ガジェット ON / OFF 管理"
+                                        Padding="12,6" Tag="Settings" Click="Nav_Click"/>
+                            </Grid>
 
-                            <UniformGrid Columns="2" Margin="0,0,-10,4">
+                            <Border x:Name="HomeEmptyCard" Visibility="Collapsed" Background="{StaticResource BgCardSolid}"
+                                    BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="13" Padding="24,26" Margin="0,0,0,12">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="有効なガジェットがありません" Foreground="#E2E8F0" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="「ガジェット ON / OFF 管理」から使いたいガジェットを ON にしてください。" Foreground="#64748B" FontSize="11.5" Margin="0,5,0,12" HorizontalAlignment="Center"/>
+                                    <Button Style="{StaticResource PrimaryButtonStyle}" Content="ガジェット管理を開く" Tag="Settings" Click="Nav_Click" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+
+                            <UniformGrid x:Name="HomeCardsGrid" Columns="2" Margin="0,0,-10,4">
                                 <!-- 1. Zen Pulse -->
-                                <Border Style="{StaticResource HomeCardBorder}">
+                                <Border x:Name="CardHomePulse" Style="{StaticResource HomeCardBorder}">
                                     <StackPanel>
                                         <Grid Margin="0,0,0,6">
                                             <StackPanel Orientation="Horizontal">
@@ -246,7 +262,7 @@
                                 </Border>
 
                                 <!-- 2. Zen Tidy -->
-                                <Border Style="{StaticResource HomeCardBorder}">
+                                <Border x:Name="CardHomeTidy" Style="{StaticResource HomeCardBorder}">
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                             <Border Width="30" Height="30" CornerRadius="8" Background="#1AA78BFA" Margin="0,0,9,0">
@@ -267,7 +283,7 @@
                                 </Border>
 
                                 <!-- 3. Zen Eject -->
-                                <Border Style="{StaticResource HomeCardBorder}">
+                                <Border x:Name="CardHomeEject" Style="{StaticResource HomeCardBorder}">
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                             <Border Width="30" Height="30" CornerRadius="8" Background="#1A34D399" Margin="0,0,9,0">
@@ -288,7 +304,7 @@
                                 </Border>
 
                                 <!-- 4. Zen Clean -->
-                                <Border Style="{StaticResource HomeCardBorder}">
+                                <Border x:Name="CardHomeClean" Style="{StaticResource HomeCardBorder}">
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                             <Border Width="30" Height="30" CornerRadius="8" Background="#1AFBBF24" Margin="0,0,9,0">
@@ -309,7 +325,7 @@
                                 </Border>
 
                                 <!-- 5. Zen Awake -->
-                                <Border Style="{StaticResource HomeCardBorder}">
+                                <Border x:Name="CardHomeAwake" Style="{StaticResource HomeCardBorder}">
                                     <StackPanel>
                                         <Grid Margin="0,0,0,6">
                                             <StackPanel Orientation="Horizontal">
@@ -335,7 +351,7 @@
                                 </Border>
 
                                 <!-- 6. Zen Clip -->
-                                <Border Style="{StaticResource HomeCardBorder}">
+                                <Border x:Name="CardHomeClip" Style="{StaticResource HomeCardBorder}">
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                             <Border Width="30" Height="30" CornerRadius="8" Background="#1AFB7185" Margin="0,0,9,0">
@@ -458,8 +474,111 @@
 
                     <!-- PAGE: Settings -->
                     <ScrollViewer x:Name="PageSettings" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                        <StackPanel MaxWidth="680" HorizontalAlignment="Left">
-                            <TextBlock Text="設定・起動オプション" Foreground="#F8FAFC" FontSize="17" FontWeight="Bold" Margin="0,0,0,12"/>
+                        <StackPanel MaxWidth="700" HorizontalAlignment="Left">
+                            <TextBlock Text="設定・ガジェット管理" Foreground="#F8FAFC" FontSize="17" FontWeight="Bold" Margin="0,0,0,12"/>
+
+                            <!-- Per-Gadget ON/OFF Manager -->
+                            <Border Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="16,13" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="ガジェットの ON / OFF 管理" Foreground="#38BDF8" FontSize="12.5" FontWeight="SemiBold"/>
+                                    <TextBlock Text="使わないガジェットを OFF にすると一覧・トレイから非表示になり、常駐系は裏の監視も停止してさらに軽量になります。"
+                                               Foreground="#64748B" FontSize="11" Margin="0,2,0,10"/>
+
+                                    <!-- Row: Pulse -->
+                                    <Grid Margin="0,0,0,8">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Zen Pulse" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"/>
+                                                <Border CornerRadius="5" Background="#2038BDF8" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="常駐" Foreground="#38BDF8" FontSize="9.5" FontWeight="SemiBold"/>
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Text="PC ステータス常駐モニター・ミニウィジェット・動的トレイアイコン" Foreground="#94A3B8" FontSize="10.5"/>
+                                        </StackPanel>
+                                        <CheckBox x:Name="TglPulse" Style="{StaticResource ZenToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Tag="pulse" Click="TglGadget_Click"/>
+                                    </Grid>
+
+                                    <Rectangle Height="1" Fill="#1E293B" Margin="0,0,0,8"/>
+
+                                    <!-- Row: Tidy -->
+                                    <Grid Margin="0,0,0,8">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Zen Tidy" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"/>
+                                                <Border CornerRadius="5" Background="#1F94A3B8" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="オンデマンド" Foreground="#94A3B8" FontSize="9.5"/>
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Text="ファイル自動仕分け・SHA-256 重複検出・大容量掃除・Undo 復元" Foreground="#94A3B8" FontSize="10.5"/>
+                                        </StackPanel>
+                                        <CheckBox x:Name="TglTidy" Style="{StaticResource ZenToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Tag="tidy" Click="TglGadget_Click"/>
+                                    </Grid>
+
+                                    <Rectangle Height="1" Fill="#1E293B" Margin="0,0,0,8"/>
+
+                                    <!-- Row: Eject -->
+                                    <Grid Margin="0,0,0,8">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Zen Eject" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"/>
+                                                <Border CornerRadius="5" Background="#1F94A3B8" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="オンデマンド" Foreground="#94A3B8" FontSize="9.5"/>
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Text="USB / 外付けドライブの安全な取り外し・使用中アプリ特定＆終了" Foreground="#94A3B8" FontSize="10.5"/>
+                                        </StackPanel>
+                                        <CheckBox x:Name="TglEject" Style="{StaticResource ZenToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Tag="eject" Click="TglGadget_Click"/>
+                                    </Grid>
+
+                                    <Rectangle Height="1" Fill="#1E293B" Margin="0,0,0,8"/>
+
+                                    <!-- Row: Clean -->
+                                    <Grid Margin="0,0,0,8">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Zen Clean" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"/>
+                                                <Border CornerRadius="5" Background="#1F94A3B8" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="オンデマンド" Foreground="#94A3B8" FontSize="9.5"/>
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Text="%TEMP%・ゴミ箱・クラッシュダンプ・キャッシュの安全ワンクリック掃除" Foreground="#94A3B8" FontSize="10.5"/>
+                                        </StackPanel>
+                                        <CheckBox x:Name="TglClean" Style="{StaticResource ZenToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Tag="clean" Click="TglGadget_Click"/>
+                                    </Grid>
+
+                                    <Rectangle Height="1" Fill="#1E293B" Margin="0,0,0,8"/>
+
+                                    <!-- Row: Awake -->
+                                    <Grid Margin="0,0,0,8">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Zen Awake" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"/>
+                                                <Border CornerRadius="5" Background="#2034D399" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="待機負荷ゼロ" Foreground="#34D399" FontSize="9.5" FontWeight="SemiBold"/>
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Text="スリープ・画面消灯防止タイマー（OFF 時は電源設定を即復元）" Foreground="#94A3B8" FontSize="10.5"/>
+                                        </StackPanel>
+                                        <CheckBox x:Name="TglAwake" Style="{StaticResource ZenToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Tag="awake" Click="TglGadget_Click"/>
+                                    </Grid>
+
+                                    <Rectangle Height="1" Fill="#1E293B" Margin="0,0,0,8"/>
+
+                                    <!-- Row: Clip -->
+                                    <Grid>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Zen Clip" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"/>
+                                                <Border CornerRadius="5" Background="#20FB7185" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="イベント常駐" Foreground="#FB7185" FontSize="9.5" FontWeight="SemiBold"/>
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Text="クリップボード履歴の自動記録（OS イベント駆動・待機 CPU 0%）＆定型文" Foreground="#94A3B8" FontSize="10.5"/>
+                                        </StackPanel>
+                                        <CheckBox x:Name="TglClip" Style="{StaticResource ZenToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Tag="clip" Click="TglGadget_Click"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
 
                             <Border Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="16,13" Margin="0,0,0,10">
                                 <StackPanel>
@@ -473,7 +592,7 @@
                                 </StackPanel>
                             </Border>
 
-                            <Border Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="16,13" Margin="0,0,0,10">
+                            <Border x:Name="PulseSettingsCard" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="16,13" Margin="0,0,0,10">
                                 <StackPanel>
                                     <TextBlock Text="Zen Pulse 常駐・省電力設定" Foreground="#38BDF8" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
 
@@ -517,7 +636,7 @@
                             <Border Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="16,12">
                                 <Grid>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Zen Gadgets v1.1.0 — 完全ローカル動作 / 外部通信なし" Foreground="#CBD5E1" FontSize="12" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Zen Gadgets v1.2.0 — 完全ローカル動作 / 外部通信なし" Foreground="#CBD5E1" FontSize="12" FontWeight="SemiBold"/>
                                         <TextBlock Text="ウィンドウを閉じるとタスクバー右端のトレイへ格納されます。" Foreground="#64748B" FontSize="11" Margin="0,2,0,0"/>
                                     </StackPanel>
                                     <Button HorizontalAlignment="Right" Style="{StaticResource DangerButtonStyle}" Content="Zen Gadgets を完全終了" Click="BtnExit_Click"/>

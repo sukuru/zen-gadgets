@@ -54,18 +54,23 @@ public partial class App : Application
 
         _telemetry = new TelemetryService();
         _awakeService = new ZenAwakeService(settings.AwakeKeepDisplayOn);
-        _clipService = new ZenClipService(_settingsService.DataDirectory, settings.ClipMonitorEnabled, settings.ClipMaxHistory);
+        _clipService = new ZenClipService(
+            _settingsService.DataDirectory,
+            settings.IsGadgetEnabled("clip") && settings.ClipMonitorEnabled,
+            settings.ClipMaxHistory);
         _tray = new TrayIconService(settings);
         _widget = new MiniWidgetWindow(settings);
 
         WireCoreEvents(settings);
         StartIpcServer();
 
-        if (settings.ShowMiniWidget)
-            _widget.Show();
-
         _telemetry.SnapshotUpdated += OnSnapshotUpdated;
-        _telemetry.Start(settings.UpdateIntervalMs);
+        if (settings.IsGadgetEnabled("pulse"))
+        {
+            if (settings.ShowMiniWidget)
+                _widget.Show();
+            _telemetry.Start(settings.UpdateIntervalMs);
+        }
 
         HandleCommand(requestedCommand);
 
@@ -131,7 +136,12 @@ public partial class App : Application
         switch (cmd)
         {
             case "minimized": break;
-            case "pulse": EnsureDashboard().ShowAnchoredNearTray(); break;
+            case "pulse":
+                if (_settingsService.Current.IsGadgetEnabled("pulse"))
+                    EnsureDashboard().ShowAnchoredNearTray();
+                else
+                    OpenHub("Settings");
+                break;
             case "tidy":
             case "eject":
             case "clean":
@@ -143,7 +153,7 @@ public partial class App : Application
                 OpenHub("Home");
                 break;
             default:
-                if (_settingsService.Current.PresentationMode == GadgetPresentationMode.UnifiedHub)
+                if (_settingsService.Current.PresentationMode == GadgetPresentationMode.UnifiedHub || !_settingsService.Current.IsGadgetEnabled("pulse"))
                     OpenHub("Home");
                 else
                     EnsureDashboard().ShowAnchoredNearTray();
@@ -158,7 +168,13 @@ public partial class App : Application
         _awakeService.StateChanged += () => Dispatcher.BeginInvoke(() => _tray?.UpdateAwakeState(_awakeService.IsActive, _awakeService.StatusSummary));
 
         _tray.OpenHubRequested += () => Dispatcher.BeginInvoke(() => OpenHub("Home"));
-        _tray.TogglePulseFlyoutRequested += () => Dispatcher.BeginInvoke(() => EnsureDashboard().ToggleFlyout());
+        _tray.TogglePulseFlyoutRequested += () => Dispatcher.BeginInvoke(() =>
+        {
+            if (_settingsService.Current.IsGadgetEnabled("pulse"))
+                EnsureDashboard().ToggleFlyout();
+            else
+                OpenHub("Home");
+        });
         _tray.OpenGadgetRequested += key => Dispatcher.BeginInvoke(() => OpenGadget(key));
         _tray.AwakePresetRequested += mins => Dispatcher.BeginInvoke(() =>
         {
@@ -226,6 +242,7 @@ public partial class App : Application
             _hub = new ZenHubWindow(_settingsService, _awakeService, _clipService);
             _hub.OpenPulseFlyoutRequested += () => EnsureDashboard().ShowAnchoredNearTray();
             _hub.OpenGadgetStandaloneRequested += key => OpenGadget(key, forceStandalone: true);
+            _hub.GadgetEnabledChanged += SetGadgetEnabled;
             _hub.ToggleWidgetRequested += SetWidgetVisible;
             _hub.PresentationModeChanged += SetPresentationMode;
             _hub.UpdateIntervalChanged += SetUpdateInterval;
@@ -253,6 +270,11 @@ public partial class App : Application
     {
         if (_settingsService == null || _awakeService == null || _clipService == null) return;
         string norm = key.ToLowerInvariant();
+        if (!_settingsService.Current.IsGadgetEnabled(norm))
+        {
+            OpenHub("Settings");
+            return;
+        }
         if (norm == "pulse") { EnsureDashboard().ShowAnchoredNearTray(); return; }
 
         bool standalone = forceStandalone ?? (_settingsService.Current.PresentationMode == GadgetPresentationMode.StandaloneWindows);
@@ -370,6 +392,52 @@ public partial class App : Application
         _settingsService.Current.UpdateIntervalMs = Math.Clamp(ms, 500, 5000);
         _settingsService.Save();
         _telemetry.SetInterval(_settingsService.Current.UpdateIntervalMs);
+        SyncAllUi();
+    }
+
+    private void SetGadgetEnabled(string key, bool enabled)
+    {
+        if (_settingsService == null) return;
+        string norm = key.ToLowerInvariant();
+        _settingsService.Current.SetGadgetEnabled(norm, enabled);
+        _settingsService.Save();
+
+        switch (norm)
+        {
+            case "pulse":
+                if (enabled)
+                {
+                    _telemetry?.Start(_settingsService.Current.UpdateIntervalMs);
+                    if (_settingsService.Current.ShowMiniWidget && _widget != null)
+                        _widget.Show();
+                }
+                else
+                {
+                    _telemetry?.Stop();
+                    _widget?.Hide();
+                    _dashboard?.HidePopup();
+                }
+                break;
+
+            case "clip":
+                _clipService?.SetEnabled(enabled && _settingsService.Current.ClipMonitorEnabled);
+                break;
+
+            case "awake":
+                if (!enabled) _awakeService?.Disable();
+                break;
+        }
+
+        if (!enabled)
+        {
+            if (_standaloneWindows.TryGetValue(norm, out var win))
+            {
+                win.Close();
+                _standaloneWindows.Remove(norm);
+            }
+            Win32Native.TrimMemory();
+        }
+
         SyncAllUi();
     }
 

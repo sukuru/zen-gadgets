@@ -115,6 +115,7 @@ public partial class DashboardPopup : Window
 
     public void SyncSettingsUi(ZenSettings s)
     {
+        BtnOpenTidyQuick.Visibility = s.IsGadgetEnabled("tidy") ? Visibility.Visible : Visibility.Collapsed;
         SetToggleStyle(BtnWidgetToggle, s.ShowMiniWidget);
         BtnPin.Foreground = s.PopupPinned ? BrushCpu : BrushTextInactive;
         BtnPin.ToolTip = s.PopupPinned ? "ピン留め中（クリックで解除）" : "ピン留め（外をクリックしても閉じない）";

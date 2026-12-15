@@ -15,14 +15,25 @@ public sealed class TrayIconService : IDisposable
     private Icon? _currentIcon;
     private (TrayIconMode Mode, int A, int B, int C) _lastIconKey = ((TrayIconMode)(-1), -1, -1, -1);
 
+    private ToolStripMenuItem _miPulse = null!;
+    private ToolStripMenuItem _miTidy = null!;
+    private ToolStripMenuItem _miEject = null!;
+    private ToolStripMenuItem _miClean = null!;
+    private ToolStripMenuItem _miClip = null!;
     private ToolStripMenuItem _miAwakeMenu = null!;
+    private ToolStripSeparator _sepWidget = null!;
     private ToolStripMenuItem _miWidgetToggle = null!;
+    private ToolStripMenuItem _miWidgetLayout = null!;
     private ToolStripMenuItem _miWidgetCard = null!;
     private ToolStripMenuItem _miWidgetBar = null!;
     private ToolStripMenuItem _miWidgetTopMost = null!;
+    private ToolStripMenuItem _miWidgetOpacity = null!;
+    private ToolStripMenuItem _miIconMode = null!;
+    private ToolStripMenuItem _miInterval = null!;
     private ToolStripMenuItem _miModeHub = null!;
     private ToolStripMenuItem _miModeStandalone = null!;
     private ToolStripMenuItem _miAutoStart = null!;
+    private bool _pulseEnabled = true;
     private readonly Dictionary<double, ToolStripMenuItem> _opacityItems = new();
     private readonly Dictionary<int, ToolStripMenuItem> _intervalItems = new();
     private readonly Dictionary<TrayIconMode, ToolStripMenuItem> _iconModeItems = new();
@@ -63,7 +74,11 @@ public sealed class TrayIconService : IDisposable
                 OpenHubRequested?.Invoke();
         };
 
-        RenderIconIfChanged(new SystemSnapshot(), settings.TrayIconMode);
+        if (settings.IsGadgetEnabled("pulse"))
+            RenderIconIfChanged(new SystemSnapshot(), settings.TrayIconMode);
+        else
+            RenderStaticZenIcon();
+        SyncMenuState(settings);
     }
 
     private ContextMenuStrip BuildMenu(ZenSettings s)
@@ -83,11 +98,11 @@ public sealed class TrayIconService : IDisposable
 
         menu.Items.Add(new ToolStripSeparator());
 
-        AddGadgetMenuItem(menu, "Zen Pulse（PCモニター）", () => TogglePulseFlyoutRequested?.Invoke());
-        AddGadgetMenuItem(menu, "Zen Tidy（ファイル整理）", () => OpenGadgetRequested?.Invoke("tidy"));
-        AddGadgetMenuItem(menu, "Zen Eject（USB安全取り外し）", () => OpenGadgetRequested?.Invoke("eject"));
-        AddGadgetMenuItem(menu, "Zen Clean（安全ワンクリック掃除）", () => OpenGadgetRequested?.Invoke("clean"));
-        AddGadgetMenuItem(menu, "Zen Clip（クリップボード履歴）", () => OpenGadgetRequested?.Invoke("clip"));
+        _miPulse = AddGadgetMenuItem(menu, "Zen Pulse（PCモニター）", () => TogglePulseFlyoutRequested?.Invoke());
+        _miTidy = AddGadgetMenuItem(menu, "Zen Tidy（ファイル整理）", () => OpenGadgetRequested?.Invoke("tidy"));
+        _miEject = AddGadgetMenuItem(menu, "Zen Eject（USB安全取り外し）", () => OpenGadgetRequested?.Invoke("eject"));
+        _miClean = AddGadgetMenuItem(menu, "Zen Clean（安全ワンクリック掃除）", () => OpenGadgetRequested?.Invoke("clean"));
+        _miClip = AddGadgetMenuItem(menu, "Zen Clip（クリップボード履歴）", () => OpenGadgetRequested?.Invoke("clip"));
 
         _miAwakeMenu = new ToolStripMenuItem("Zen Awake（スリープ防止: OFF）");
         AddAwakeSub(_miAwakeMenu, "無期限で ON", 0);
@@ -101,35 +116,36 @@ public sealed class TrayIconService : IDisposable
         _miAwakeMenu.DropDownItems.Add(miAwakeOpen);
         menu.Items.Add(_miAwakeMenu);
 
-        menu.Items.Add(new ToolStripSeparator());
+        _sepWidget = new ToolStripSeparator();
+        menu.Items.Add(_sepWidget);
 
         _miWidgetToggle = new ToolStripMenuItem("ミニウィジェットを表示") { Checked = s.ShowMiniWidget };
         _miWidgetToggle.Click += (_, _) => ToggleWidgetRequested?.Invoke(!_miWidgetToggle.Checked);
         menu.Items.Add(_miWidgetToggle);
 
-        var miLayout = new ToolStripMenuItem("ウィジェット形状");
+        _miWidgetLayout = new ToolStripMenuItem("ウィジェット形状");
         _miWidgetCard = new ToolStripMenuItem("コンパクトカード") { Checked = s.WidgetLayout == WidgetLayoutMode.Card };
         _miWidgetCard.Click += (_, _) => WidgetLayoutChanged?.Invoke(WidgetLayoutMode.Card);
         _miWidgetBar = new ToolStripMenuItem("スリムバー（タスクバー上部向け）") { Checked = s.WidgetLayout == WidgetLayoutMode.SlimBar };
         _miWidgetBar.Click += (_, _) => WidgetLayoutChanged?.Invoke(WidgetLayoutMode.SlimBar);
-        miLayout.DropDownItems.Add(_miWidgetCard);
-        miLayout.DropDownItems.Add(_miWidgetBar);
-        menu.Items.Add(miLayout);
+        _miWidgetLayout.DropDownItems.Add(_miWidgetCard);
+        _miWidgetLayout.DropDownItems.Add(_miWidgetBar);
+        menu.Items.Add(_miWidgetLayout);
 
         _miWidgetTopMost = new ToolStripMenuItem("ウィジェットを常に最前面") { Checked = s.WidgetTopMost };
         _miWidgetTopMost.Click += (_, _) => WidgetTopMostChanged?.Invoke(!_miWidgetTopMost.Checked);
         menu.Items.Add(_miWidgetTopMost);
 
-        var miOpacity = new ToolStripMenuItem("ウィジェット透過度");
+        _miWidgetOpacity = new ToolStripMenuItem("ウィジェット透過度");
         foreach (double op in new[] { 1.0, 0.90, 0.75, 0.55 })
         {
             double val = op;
             var item = new ToolStripMenuItem($"{(int)(op * 100)}%") { Checked = Math.Abs(s.WidgetOpacity - op) < 0.06 };
             item.Click += (_, _) => WidgetOpacityChanged?.Invoke(val);
             _opacityItems[op] = item;
-            miOpacity.DropDownItems.Add(item);
+            _miWidgetOpacity.DropDownItems.Add(item);
         }
-        menu.Items.Add(miOpacity);
+        menu.Items.Add(_miWidgetOpacity);
 
         menu.Items.Add(new ToolStripSeparator());
 
@@ -142,22 +158,22 @@ public sealed class TrayIconService : IDisposable
         miPres.DropDownItems.Add(_miModeStandalone);
         menu.Items.Add(miPres);
 
-        var miIconMode = new ToolStripMenuItem("トレイアイコン表示");
-        AddIconModeItem(miIconMode, TrayIconMode.TriBar, "3本バー（CPU / RAM / GPU）", s.TrayIconMode);
-        AddIconModeItem(miIconMode, TrayIconMode.CpuBadge, "CPU使用率 数値バッジ", s.TrayIconMode);
-        AddIconModeItem(miIconMode, TrayIconMode.LoadRing, "総合負荷リング", s.TrayIconMode);
-        menu.Items.Add(miIconMode);
+        _miIconMode = new ToolStripMenuItem("トレイアイコン表示");
+        AddIconModeItem(_miIconMode, TrayIconMode.TriBar, "3本バー（CPU / RAM / GPU）", s.TrayIconMode);
+        AddIconModeItem(_miIconMode, TrayIconMode.CpuBadge, "CPU使用率 数値バッジ", s.TrayIconMode);
+        AddIconModeItem(_miIconMode, TrayIconMode.LoadRing, "総合負荷リング", s.TrayIconMode);
+        menu.Items.Add(_miIconMode);
 
-        var miInterval = new ToolStripMenuItem("更新間隔");
+        _miInterval = new ToolStripMenuItem("更新間隔");
         foreach (var (ms, label) in new[] { (500, "0.5秒（高頻度）"), (1000, "1秒（標準）"), (2000, "2秒（省電力）"), (3000, "3秒（超軽量）") })
         {
             int val = ms;
             var item = new ToolStripMenuItem(label) { Checked = s.UpdateIntervalMs == ms };
             item.Click += (_, _) => UpdateIntervalChanged?.Invoke(val);
             _intervalItems[ms] = item;
-            miInterval.DropDownItems.Add(item);
+            _miInterval.DropDownItems.Add(item);
         }
-        menu.Items.Add(miInterval);
+        menu.Items.Add(_miInterval);
 
         _miAutoStart = new ToolStripMenuItem("Windows起動時に自動開始") { Checked = s.AutoStart };
         _miAutoStart.Click += (_, _) => AutoStartChanged?.Invoke(!_miAutoStart.Checked);
@@ -176,11 +192,12 @@ public sealed class TrayIconService : IDisposable
         return menu;
     }
 
-    private static void AddGadgetMenuItem(ContextMenuStrip menu, string label, Action onClick)
+    private static ToolStripMenuItem AddGadgetMenuItem(ContextMenuStrip menu, string label, Action onClick)
     {
         var item = new ToolStripMenuItem(label);
         item.Click += (_, _) => onClick();
         menu.Items.Add(item);
+        return item;
     }
 
     private void AddAwakeSub(ToolStripMenuItem parent, string label, int mins)
@@ -206,6 +223,24 @@ public sealed class TrayIconService : IDisposable
 
     public void SyncMenuState(ZenSettings s)
     {
+        bool pulseOn = s.IsGadgetEnabled("pulse");
+        _pulseEnabled = pulseOn;
+
+        _miPulse.Visible = pulseOn;
+        _miTidy.Visible = s.IsGadgetEnabled("tidy");
+        _miEject.Visible = s.IsGadgetEnabled("eject");
+        _miClean.Visible = s.IsGadgetEnabled("clean");
+        _miClip.Visible = s.IsGadgetEnabled("clip");
+        _miAwakeMenu.Visible = s.IsGadgetEnabled("awake");
+
+        _sepWidget.Visible = pulseOn;
+        _miWidgetToggle.Visible = pulseOn;
+        _miWidgetLayout.Visible = pulseOn;
+        _miWidgetTopMost.Visible = pulseOn;
+        _miWidgetOpacity.Visible = pulseOn;
+        _miIconMode.Visible = pulseOn;
+        _miInterval.Visible = pulseOn;
+
         _miWidgetToggle.Checked = s.ShowMiniWidget;
         _miWidgetCard.Checked = s.WidgetLayout == WidgetLayoutMode.Card;
         _miWidgetBar.Checked = s.WidgetLayout == WidgetLayoutMode.SlimBar;
@@ -217,10 +252,18 @@ public sealed class TrayIconService : IDisposable
         foreach (var kv in _opacityItems) kv.Value.Checked = Math.Abs(s.WidgetOpacity - kv.Key) < 0.06;
         foreach (var kv in _intervalItems) kv.Value.Checked = s.UpdateIntervalMs == kv.Key;
         foreach (var kv in _iconModeItems) kv.Value.Checked = s.TrayIconMode == kv.Key;
+
+        if (!pulseOn)
+        {
+            _notifyIcon.Text = "Zen Gadgets（クリックでハブを開く）";
+            RenderStaticZenIcon();
+        }
     }
 
     public void Update(SystemSnapshot snap, TrayIconMode mode)
     {
+        if (!_pulseEnabled) return;
+
         string gpuPart = snap.GpuAvailable
             ? (snap.GpuTempC.HasValue ? $"GPU {snap.GpuPercent:0}% {snap.GpuTempC:0}°C" : $"GPU {snap.GpuPercent:0}%")
             : $"Disk {snap.DiskActivePercent:0}%";
@@ -231,6 +274,44 @@ public sealed class TrayIconService : IDisposable
             _notifyIcon.Text = tooltip;
 
         RenderIconIfChanged(snap, mode);
+    }
+
+    private void RenderStaticZenIcon()
+    {
+        var staticKey = ((TrayIconMode)99, 0, 0, 0);
+        if (_lastIconKey == staticKey) return;
+        _lastIconKey = staticKey;
+
+        const int sz = 32;
+        using var bmp = new Bitmap(sz, sz);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Color.Transparent);
+
+            using var bgBrush = new SolidBrush(Color.FromArgb(250, 14, 21, 35));
+            using var borderPen = new Pen(Color.FromArgb(200, 56, 189, 248), 1.6f);
+            using var path = CreateRoundedRect(1, 1, sz - 3, sz - 3, 7);
+            g.FillPath(bgBrush, path);
+            g.DrawPath(borderPen, path);
+
+            using var ringPen = new Pen(Color.FromArgb(255, 56, 189, 248), 3.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawArc(ringPen, 7, 7, sz - 14, sz - 14, -60f, 290f);
+
+            using var dotBrush = new SolidBrush(Color.FromArgb(255, 52, 211, 153));
+            g.FillEllipse(dotBrush, 20, 8, 5, 5);
+        }
+
+        IntPtr newHIcon = bmp.GetHicon();
+        Icon cloned;
+        using (var tmp = Icon.FromHandle(newHIcon))
+            cloned = (Icon)tmp.Clone();
+        Win32Native.DestroyIcon(newHIcon);
+
+        var prev = _currentIcon;
+        _currentIcon = cloned;
+        _notifyIcon.Icon = cloned;
+        prev?.Dispose();
     }
 
     private void RenderIconIfChanged(SystemSnapshot snap, TrayIconMode mode)

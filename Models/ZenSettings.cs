@@ -23,8 +23,22 @@ public sealed class ZenSettings
 {
     // Suite & Launch options
     public GadgetPresentationMode PresentationMode { get; set; } = GadgetPresentationMode.UnifiedHub;
-    public bool EnablePulseMonitor { get; set; } = true;
     public bool AutoStart { get; set; } = false;
+    public Dictionary<string, bool> EnabledGadgets { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["pulse"] = true,
+        ["tidy"] = true,
+        ["eject"] = true,
+        ["clean"] = true,
+        ["awake"] = true,
+        ["clip"] = true
+    };
+
+    public bool IsGadgetEnabled(string key)
+        => !EnabledGadgets.TryGetValue(key, out bool enabled) || enabled;
+
+    public void SetGadgetEnabled(string key, bool enabled)
+        => EnabledGadgets[key.ToLowerInvariant()] = enabled;
 
     // Zen Pulse options
     public int UpdateIntervalMs { get; set; } = 1000;

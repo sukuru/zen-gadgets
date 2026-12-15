@@ -20,6 +20,7 @@ public partial class ZenHubWindow : Window
 
     public event Action? OpenPulseFlyoutRequested;
     public event Action<string>? OpenGadgetStandaloneRequested;
+    public event Action<string, bool>? GadgetEnabledChanged;
     public event Action<bool>? ToggleWidgetRequested;
     public event Action<GadgetPresentationMode>? PresentationModeChanged;
     public event Action<int>? UpdateIntervalChanged;
@@ -121,6 +122,48 @@ public partial class ZenHubWindow : Window
 
     public void SyncSettingsUi(ZenSettings s)
     {
+        bool pulseOn = s.IsGadgetEnabled("pulse");
+        bool tidyOn = s.IsGadgetEnabled("tidy");
+        bool ejectOn = s.IsGadgetEnabled("eject");
+        bool cleanOn = s.IsGadgetEnabled("clean");
+        bool awakeOn = s.IsGadgetEnabled("awake");
+        bool clipOn = s.IsGadgetEnabled("clip");
+
+        TglPulse.IsChecked = pulseOn;
+        TglTidy.IsChecked = tidyOn;
+        TglEject.IsChecked = ejectOn;
+        TglClean.IsChecked = cleanOn;
+        TglAwake.IsChecked = awakeOn;
+        TglClip.IsChecked = clipOn;
+
+        NavPulse.Visibility = pulseOn ? Visibility.Visible : Visibility.Collapsed;
+        NavTidy.Visibility = tidyOn ? Visibility.Visible : Visibility.Collapsed;
+        NavEject.Visibility = ejectOn ? Visibility.Visible : Visibility.Collapsed;
+        NavClean.Visibility = cleanOn ? Visibility.Visible : Visibility.Collapsed;
+        NavAwake.Visibility = awakeOn ? Visibility.Visible : Visibility.Collapsed;
+        NavClip.Visibility = clipOn ? Visibility.Visible : Visibility.Collapsed;
+
+        CardHomePulse.Visibility = pulseOn ? Visibility.Visible : Visibility.Collapsed;
+        CardHomeTidy.Visibility = tidyOn ? Visibility.Visible : Visibility.Collapsed;
+        CardHomeEject.Visibility = ejectOn ? Visibility.Visible : Visibility.Collapsed;
+        CardHomeClean.Visibility = cleanOn ? Visibility.Visible : Visibility.Collapsed;
+        CardHomeAwake.Visibility = awakeOn ? Visibility.Visible : Visibility.Collapsed;
+        CardHomeClip.Visibility = clipOn ? Visibility.Visible : Visibility.Collapsed;
+
+        SideLiveStatusBox.Visibility = pulseOn ? Visibility.Visible : Visibility.Collapsed;
+        PulseSettingsCard.Visibility = pulseOn ? Visibility.Visible : Visibility.Collapsed;
+
+        bool anyEnabled = pulseOn || tidyOn || ejectOn || cleanOn || awakeOn || clipOn;
+        HomeEmptyCard.Visibility = anyEnabled ? Visibility.Collapsed : Visibility.Visible;
+        HomeCardsGrid.Visibility = anyEnabled ? Visibility.Visible : Visibility.Collapsed;
+
+        // Release lazy UI content for disabled gadgets to free RAM immediately
+        if (!tidyOn) PageTidy.Content = null;
+        if (!ejectOn) PageEject.Content = null;
+        if (!cleanOn) PageClean.Content = null;
+        if (!awakeOn) PageAwake.Content = null;
+        if (!clipOn) PageClip.Content = null;
+
         bool isHub = s.PresentationMode == GadgetPresentationMode.UnifiedHub;
         SetPill(BtnModeHubQuick, isHub);
         SetPill(BtnModeStandaloneQuick, !isHub);
@@ -196,6 +239,12 @@ public partial class ZenHubWindow : Window
     private void BtnHomeToggleWidget_Click(object sender, RoutedEventArgs e) => ToggleWidgetRequested?.Invoke(!_settingsService.Current.ShowMiniWidget);
     private void BtnHomeToggleAwake_Click(object sender, RoutedEventArgs e) => _awakeService.ToggleQuick();
     private void BtnOpenFlyout_Click(object sender, RoutedEventArgs e) => OpenPulseFlyoutRequested?.Invoke();
+
+    private void TglGadget_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.CheckBox cb && cb.Tag is string key)
+            GadgetEnabledChanged?.Invoke(key, cb.IsChecked == true);
+    }
 
     private void BtnPresMode_Click(object sender, RoutedEventArgs e)
     {

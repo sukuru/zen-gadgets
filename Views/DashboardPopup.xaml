@@ -70,7 +70,7 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Style="{StaticResource PillToggleButtonStyle}" Margin="0,0,4,0" Padding="8,3" FontSize="11"
+                    <Button x:Name="BtnOpenTidyQuick" Style="{StaticResource PillToggleButtonStyle}" Margin="0,0,4,0" Padding="8,3" FontSize="11"
                             Content="Tidy" ToolTip="Zen Tidy（ファイル整理）を開く" Click="BtnOpenFileTidy_Click"/>
                     <Button Style="{StaticResource PillToggleButtonStyle}" Margin="0,0,4,0" Padding="8,3" FontSize="11"
                             Content="ハブ" ToolTip="Zen Gadgets ハブを開く" Click="BtnOpenHub_Click"/>
