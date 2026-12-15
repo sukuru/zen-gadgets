@@ -1,0 +1,74 @@
+<p align="center">
+  <img src="Assets/ZenGadgets_256.png" width="96" height="96" alt="Zen Gadgets icon" />
+</p>
+
+<h1 align="center">Zen Gadgets</h1>
+
+<p align="center">
+  Windows 10 / 11 (64bit) 向けの超軽量・常駐型ネイティブユーティリティ集（全 6 ガジェット収録）
+</p>
+
+---
+
+## 特徴
+
+- **完全ネイティブ・外部依存ゼロ**: C# / .NET 8 (WPF) + Win32 API / NVML / PDH で構築。外部通信・管理者権限・カーネルドライバ不要。
+- **一体型ハブ & 個別起動の両対応**: 「Zen ハブ内でまとめて使う」か「各ガジェットを独立ウィンドウで開く」かをオプションでいつでも切替可能。
+- **省負荷・省メモリ設計**: トレイアイコンの差分描画キャッシュ、各画面の遅延生成、イベント駆動クリップボード監視（待機時 CPU 0%）。
+
+---
+
+## 収録ガジェット（全 6 種）
+
+| ガジェット | 概要 |
+|---|---|
+| **Zen Pulse** | CPU / メモリ / GPU（NVIDIA NVML ＋ AMD・Intel PDH 対応）/ ディスク / 通信速度のリアルタイムモニター。動的トレイアイコン & ミニウィジェット（カード / スリムバー）対応 |
+| **Zen Tidy** | 自動ファイル仕分け（種別 / 日付 / カスタムルール・事前プレビュー付き）、3 段階高速 SHA-256 重複検出、大容量・古いファイル掃除、Undo 復元 |
+| **Zen Eject** | USB メモリ・外付け SSD/HDD のワンクリック安全な取り外し。使用中アプリの特定＆終了（Restart Manager）、誤爆防止の非表示設定・別名設定対応 |
+| **Zen Clean** | `%TEMP%`・ゴミ箱・クラッシュダンプ・キャッシュなど安全に削除できる領域だけを事前スキャン＆選択掃除 |
+| **Zen Awake** | スリープ・画面消灯の一時防止（30分 / 1時間 / 2時間 / 4時間 / 無期限タイマー付き・負荷ほぼゼロ） |
+| **Zen Clip** | OS イベント駆動の軽量クリップボード履歴（キーワード検索・定型文ピン留め対応） |
+
+---
+
+## ダウンロード & 使い方（インストール不要）
+
+1. 右側の **[Releases](../../releases/latest)** から `ZenGadgets_v1.1.0_win-x64.zip`（ランタイム同梱版・事前導入不要）をダウンロードして展開します。
+   - ※ すでに `.NET 8 Desktop Runtime` が導入済みの PC なら、超軽量版 `ZenGadgets-lite.exe`（約 560 KB）も利用できます。
+2. `ZenGadgets.exe` をダブルクリックして起動します。
+
+> **初回起動時の Windows SmartScreen について**  
+> 個人制作の未署名アプリのため、初回のみ「Windows によって PC が保護されました」と表示される場合があります。**「詳細情報」→「実行」** から起動してください（外部への通信やデータ送信は一切行いません）。
+
+### コマンドライン引数（ショートカット用）
+```text
+ZenGadgets.exe --minimized      # トレイ常駐のみで静かに起動
+ZenGadgets.exe --hub            # Zen ハブを開く
+ZenGadgets.exe --gadget=pulse   # Zen Pulse を開く
+ZenGadgets.exe --gadget=tidy    # Zen Tidy を開く
+ZenGadgets.exe --gadget=eject   # Zen Eject を開く
+ZenGadgets.exe --gadget=clean   # Zen Clean を開く
+ZenGadgets.exe --gadget=awake   # Zen Awake を開く
+ZenGadgets.exe --gadget=clip    # Zen Clip を開く
+```
+
+---
+
+## ビルド方法（開発者向け）
+
+必要環境: `.NET 8 SDK`（Windows x64）
+
+```powershell
+# 超軽量版（.NET 8 Desktop Runtime 必要 / 約 560 KB）
+dotnet publish ZenGadgets.csproj -c Release -r win-x64 --self-contained false `
+  -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o dist-lite
+
+# ランタイム同梱版（事前導入不要 / 約 68 MB）
+dotnet publish ZenGadgets.csproj -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o dist-standalone
+```
+
+## License
+
+[MIT License](LICENSE)

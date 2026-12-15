@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>ZenGadgets</AssemblyName>
+    <RootNamespace>ZenGadgets</RootNamespace>
+    <Version>1.1.0</Version>
+    <Product>Zen Gadgets</Product>
+    <Authors>Zen</Authors>
+    <Description>Zen Gadgets — Lightweight Windows utility suite (Zen Pulse, Zen Tidy, Zen Eject, Zen Clean, Zen Awake, Zen Clip)</Description>
+    <ApplicationIcon>Assets\ZenGadgets.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TieredCompilation>true</TieredCompilation>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\ZenGadgets.ico" />
+  </ItemGroup>
+
+</Project>

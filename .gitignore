@@ -1,0 +1,19 @@
+# Build outputs
+bin/
+obj/
+dist/
+dist-lite/
+dist-standalone/
+release/
+
+# IDE / Editor
+.vs/
+.vscode/
+*.user
+*.suo
+*.cache
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
