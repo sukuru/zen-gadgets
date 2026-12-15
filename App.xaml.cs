@@ -7,6 +7,7 @@ using ZenGadgets.Gadgets.Awake;
 using ZenGadgets.Gadgets.Clean;
 using ZenGadgets.Gadgets.Clip;
 using ZenGadgets.Gadgets.Eject;
+using ZenGadgets.Gadgets.Screen;
 using ZenGadgets.Models;
 using ZenGadgets.Native;
 using ZenGadgets.Services;
@@ -27,6 +28,7 @@ public partial class App : Application
     private TelemetryService? _telemetry;
     private ZenAwakeService? _awakeService;
     private ZenClipService? _clipService;
+    private ZenScreenService? _screenService;
     private TrayIconService? _tray;
     private MiniWidgetWindow? _widget;
 
@@ -58,6 +60,7 @@ public partial class App : Application
             _settingsService.DataDirectory,
             settings.IsGadgetEnabled("clip") && settings.ClipMonitorEnabled,
             settings.ClipMaxHistory);
+        _screenService = new ZenScreenService(_settingsService);
         _tray = new TrayIconService(settings);
         _widget = new MiniWidgetWindow(settings);
 
@@ -90,6 +93,8 @@ public partial class App : Application
             if (a is "--gadget=clean" or "--clean") return "clean";
             if (a is "--gadget=awake" or "--awake") return "awake";
             if (a is "--gadget=clip" or "--clip") return "clip";
+            if (a is "--gadget=screen" or "--screen") return "screen";
+            if (a == "--blackout") return "blackout";
         }
         return "default";
     }
@@ -147,7 +152,12 @@ public partial class App : Application
             case "clean":
             case "awake":
             case "clip":
+            case "screen":
                 OpenGadget(cmd);
+                break;
+            case "blackout":
+                if (_settingsService.Current.IsGadgetEnabled("screen"))
+                    _screenService?.BlackoutAll();
                 break;
             case "hub":
                 OpenHub("Home");
@@ -176,6 +186,9 @@ public partial class App : Application
                 OpenHub("Home");
         });
         _tray.OpenGadgetRequested += key => Dispatcher.BeginInvoke(() => OpenGadget(key));
+        _tray.BlackoutAllRequested += () => Dispatcher.BeginInvoke(() => _screenService?.BlackoutAll());
+        _tray.SaveLayoutRequested += () => Dispatcher.BeginInvoke(() => _screenService?.LayoutGuard.CaptureSnapshot());
+        _tray.RestoreLayoutRequested += () => Dispatcher.BeginInvoke(() => _screenService?.LayoutGuard.RestoreSnapshot());
         _tray.AwakePresetRequested += mins => Dispatcher.BeginInvoke(() =>
         {
             if (mins < 0) _awakeService.Disable();
@@ -236,10 +249,10 @@ public partial class App : Application
 
     private void OpenHub(string initialTab)
     {
-        if (_settingsService == null || _awakeService == null || _clipService == null) return;
+        if (_settingsService == null || _awakeService == null || _clipService == null || _screenService == null) return;
         if (_hub == null)
         {
-            _hub = new ZenHubWindow(_settingsService, _awakeService, _clipService);
+            _hub = new ZenHubWindow(_settingsService, _awakeService, _clipService, _screenService);
             _hub.OpenPulseFlyoutRequested += () => EnsureDashboard().ShowAnchoredNearTray();
             _hub.OpenGadgetStandaloneRequested += key => OpenGadget(key, forceStandalone: true);
             _hub.GadgetEnabledChanged += SetGadgetEnabled;
@@ -268,7 +281,7 @@ public partial class App : Application
 
     private void OpenGadget(string key, bool? forceStandalone = null)
     {
-        if (_settingsService == null || _awakeService == null || _clipService == null) return;
+        if (_settingsService == null || _awakeService == null || _clipService == null || _screenService == null) return;
         string norm = key.ToLowerInvariant();
         if (!_settingsService.Current.IsGadgetEnabled(norm))
         {
@@ -287,6 +300,7 @@ public partial class App : Application
                 "clean" => "Clean",
                 "awake" => "Awake",
                 "clip" => "Clip",
+                "screen" => "Screen",
                 _ => "Home"
             };
             OpenHub(tab);
@@ -308,6 +322,7 @@ public partial class App : Application
             "clean" => ("Zen Clean — 安全ワンクリック掃除", new ZenCleanView(), 840, 560),
             "awake" => ("Zen Awake — スリープ防止", new ZenAwakeView(_awakeService, _settingsService), 720, 480),
             "clip" => ("Zen Clip — クリップボード履歴", new ZenClipView(_clipService, _settingsService), 860, 600),
+            "screen" => ("Zen Screen — DP対策・画面オフ", new ZenScreenView(_screenService, _settingsService), 820, 620),
             _ => ("Zen Gadgets", new FileTidyView(_settingsService), 960, 660)
         };
 
@@ -426,6 +441,10 @@ public partial class App : Application
             case "awake":
                 if (!enabled) _awakeService?.Disable();
                 break;
+
+            case "screen":
+                if (!enabled) _screenService?.WakeAll();
+                break;
         }
 
         if (!enabled)
@@ -480,6 +499,7 @@ public partial class App : Application
         _telemetry?.Dispose(); _telemetry = null;
         _awakeService?.Dispose(); _awakeService = null;
         _clipService?.Dispose(); _clipService = null;
+        _screenService?.Dispose(); _screenService = null;
         _tray?.Dispose(); _tray = null;
     }
 

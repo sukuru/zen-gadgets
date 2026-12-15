@@ -5,6 +5,7 @@ using ZenGadgets.Gadgets.Awake;
 using ZenGadgets.Gadgets.Clean;
 using ZenGadgets.Gadgets.Clip;
 using ZenGadgets.Gadgets.Eject;
+using ZenGadgets.Gadgets.Screen;
 using ZenGadgets.Models;
 using ZenGadgets.Services;
 using Color = System.Windows.Media.Color;
@@ -16,6 +17,7 @@ public partial class ZenHubWindow : Window
     private readonly ZenSettingsService _settingsService;
     private readonly ZenAwakeService _awakeService;
     private readonly ZenClipService _clipService;
+    private readonly ZenScreenService _screenService;
     private bool _suppressSlider;
 
     public event Action? OpenPulseFlyoutRequested;
@@ -45,12 +47,13 @@ public partial class ZenHubWindow : Window
     private static readonly SolidColorBrush AwakeBadgeOnBg = Freeze(Color.FromArgb(40, 52, 211, 153));
     private static readonly SolidColorBrush AwakeBadgeOffBg = Freeze(Color.FromRgb(30, 41, 59));
 
-    public ZenHubWindow(ZenSettingsService settingsService, ZenAwakeService awakeService, ZenClipService clipService)
+    public ZenHubWindow(ZenSettingsService settingsService, ZenAwakeService awakeService, ZenClipService clipService, ZenScreenService screenService)
     {
         InitializeComponent();
         _settingsService = settingsService;
         _awakeService = awakeService;
         _clipService = clipService;
+        _screenService = screenService;
 
         _awakeService.StateChanged += OnAwakeChanged;
         Closed += (_, _) => _awakeService.StateChanged -= OnAwakeChanged;
@@ -82,6 +85,7 @@ public partial class ZenHubWindow : Window
         PageClean.Visibility = tab == "Clean" ? Visibility.Visible : Visibility.Collapsed;
         PageAwake.Visibility = tab == "Awake" ? Visibility.Visible : Visibility.Collapsed;
         PageClip.Visibility = tab == "Clip" ? Visibility.Visible : Visibility.Collapsed;
+        PageScreen.Visibility = tab == "Screen" ? Visibility.Visible : Visibility.Collapsed;
         PageSettings.Visibility = tab == "Settings" ? Visibility.Visible : Visibility.Collapsed;
 
         // Lazy-instantiate each gadget ONLY when first opened
@@ -95,6 +99,8 @@ public partial class ZenHubWindow : Window
             PageAwake.Content = new ZenAwakeView(_awakeService, _settingsService);
         else if (tab == "Clip" && PageClip.Content == null)
             PageClip.Content = new ZenClipView(_clipService, _settingsService);
+        else if (tab == "Screen" && PageScreen.Content == null)
+            PageScreen.Content = new ZenScreenView(_screenService, _settingsService);
 
         SetNav(NavHome, tab == "Home");
         SetNav(NavPulse, tab == "Pulse");
@@ -103,6 +109,7 @@ public partial class ZenHubWindow : Window
         SetNav(NavClean, tab == "Clean");
         SetNav(NavAwake, tab == "Awake");
         SetNav(NavClip, tab == "Clip");
+        SetNav(NavScreen, tab == "Screen");
         SetNav(NavSettings, tab == "Settings");
     }
 
@@ -128,6 +135,7 @@ public partial class ZenHubWindow : Window
         bool cleanOn = s.IsGadgetEnabled("clean");
         bool awakeOn = s.IsGadgetEnabled("awake");
         bool clipOn = s.IsGadgetEnabled("clip");
+        bool screenOn = s.IsGadgetEnabled("screen");
 
         TglPulse.IsChecked = pulseOn;
         TglTidy.IsChecked = tidyOn;
@@ -135,6 +143,7 @@ public partial class ZenHubWindow : Window
         TglClean.IsChecked = cleanOn;
         TglAwake.IsChecked = awakeOn;
         TglClip.IsChecked = clipOn;
+        TglScreen.IsChecked = screenOn;
 
         NavPulse.Visibility = pulseOn ? Visibility.Visible : Visibility.Collapsed;
         NavTidy.Visibility = tidyOn ? Visibility.Visible : Visibility.Collapsed;
@@ -142,6 +151,7 @@ public partial class ZenHubWindow : Window
         NavClean.Visibility = cleanOn ? Visibility.Visible : Visibility.Collapsed;
         NavAwake.Visibility = awakeOn ? Visibility.Visible : Visibility.Collapsed;
         NavClip.Visibility = clipOn ? Visibility.Visible : Visibility.Collapsed;
+        NavScreen.Visibility = screenOn ? Visibility.Visible : Visibility.Collapsed;
 
         CardHomePulse.Visibility = pulseOn ? Visibility.Visible : Visibility.Collapsed;
         CardHomeTidy.Visibility = tidyOn ? Visibility.Visible : Visibility.Collapsed;
@@ -149,11 +159,12 @@ public partial class ZenHubWindow : Window
         CardHomeClean.Visibility = cleanOn ? Visibility.Visible : Visibility.Collapsed;
         CardHomeAwake.Visibility = awakeOn ? Visibility.Visible : Visibility.Collapsed;
         CardHomeClip.Visibility = clipOn ? Visibility.Visible : Visibility.Collapsed;
+        CardHomeScreen.Visibility = screenOn ? Visibility.Visible : Visibility.Collapsed;
 
         SideLiveStatusBox.Visibility = pulseOn ? Visibility.Visible : Visibility.Collapsed;
         PulseSettingsCard.Visibility = pulseOn ? Visibility.Visible : Visibility.Collapsed;
 
-        bool anyEnabled = pulseOn || tidyOn || ejectOn || cleanOn || awakeOn || clipOn;
+        bool anyEnabled = pulseOn || tidyOn || ejectOn || cleanOn || awakeOn || clipOn || screenOn;
         HomeEmptyCard.Visibility = anyEnabled ? Visibility.Collapsed : Visibility.Visible;
         HomeCardsGrid.Visibility = anyEnabled ? Visibility.Visible : Visibility.Collapsed;
 
@@ -163,6 +174,7 @@ public partial class ZenHubWindow : Window
         if (!cleanOn) PageClean.Content = null;
         if (!awakeOn) PageAwake.Content = null;
         if (!clipOn) PageClip.Content = null;
+        if (!screenOn) PageScreen.Content = null;
 
         bool isHub = s.PresentationMode == GadgetPresentationMode.UnifiedHub;
         SetPill(BtnModeHubQuick, isHub);
@@ -238,6 +250,7 @@ public partial class ZenHubWindow : Window
 
     private void BtnHomeToggleWidget_Click(object sender, RoutedEventArgs e) => ToggleWidgetRequested?.Invoke(!_settingsService.Current.ShowMiniWidget);
     private void BtnHomeToggleAwake_Click(object sender, RoutedEventArgs e) => _awakeService.ToggleQuick();
+    private void BtnHomeBlackoutAll_Click(object sender, RoutedEventArgs e) => _screenService.BlackoutAll();
     private void BtnOpenFlyout_Click(object sender, RoutedEventArgs e) => OpenPulseFlyoutRequested?.Invoke();
 
     private void TglGadget_Click(object sender, RoutedEventArgs e)

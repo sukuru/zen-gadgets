@@ -1,9 +1,9 @@
 ==================================================
-  Zen Gadgets v1.2.0  —  はじめに（かんたんガイド）
+  Zen Gadgets v1.3.0  —  はじめに（かんたんガイド）
 ==================================================
 
 Zen Gadgets は、Windows 10 / 11 (64bit) 向けの
-軽量・常駐型ユーティリティ集（全 6 ガジェット収録）です。
+軽量・常駐型ユーティリティ集（全 7 ガジェット収録）です。
 
 ■ 収録ガジェット
   1. Zen Pulse（PC ステータス常駐モニター）
@@ -30,6 +30,10 @@ Zen Gadgets は、Windows 10 / 11 (64bit) 向けの
   6. Zen Clip（軽量クリップボード履歴 & 定型文）
      OS イベント駆動（アイドル時負荷 0%）でコピー履歴を自動保存。
      キーワード検索や、よく使う定型文のピン留めに対応。
+
+  7. Zen Screen（DP Hot-Plug 対策・画面オフ）
+     DisplayPort 切断によるウィンドウ配置崩れを防ぎながら画面だけを完全オフ
+     （個別モニター対応・DDC/CI 輝度0%自動復元・ウィンドウ配置記憶＆自動復元）。
 
 ■ 起動方法（インストール不要）
   1. ZIP を好きなフォルダへ展開（解凍）してください。
@@ -64,6 +68,8 @@ Zen Gadgets は、Windows 10 / 11 (64bit) 向けの
     ZenGadgets.exe --gadget=clean   （Zen Clean を開く）
     ZenGadgets.exe --gadget=awake   （Zen Awake を開く）
     ZenGadgets.exe --gadget=clip    （Zen Clip を開く）
+    ZenGadgets.exe --gadget=screen  （Zen Screen を開く）
+    ZenGadgets.exe --blackout       （全画面を即 DP 安全オフ）
 
 ■ アンインストール方法
   1. トレイアイコンを右クリック →「Zen Gadgets を終了」

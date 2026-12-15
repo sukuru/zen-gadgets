@@ -5,7 +5,7 @@
 <h1 align="center">Zen Gadgets</h1>
 
 <p align="center">
-  Windows 10 / 11 (64bit) 向けの超軽量・常駐型ネイティブユーティリティ集（全 6 ガジェット収録）
+  Windows 10 / 11 (64bit) 向けの超軽量・常駐型ネイティブユーティリティ集（全 7 ガジェット収録）
 </p>
 
 ---
@@ -18,7 +18,7 @@
 
 ---
 
-## 収録ガジェット（全 6 種）
+## 収録ガジェット（全 7 種）
 
 | ガジェット | 概要 |
 |---|---|
@@ -28,6 +28,7 @@
 | **Zen Clean** | `%TEMP%`・ゴミ箱・クラッシュダンプ・キャッシュなど安全に削除できる領域だけを事前スキャン＆選択掃除 |
 | **Zen Awake** | スリープ・画面消灯の一時防止（30分 / 1時間 / 2時間 / 4時間 / 無期限タイマー付き・負荷ほぼゼロ） |
 | **Zen Clip** | OS イベント駆動の軽量クリップボード履歴（キーワード検索・定型文ピン留め対応） |
+| **Zen Screen** | DisplayPort Hot-Plug 対策の疑似画面オフ（完全黒幕＋DDC/CI バックライト輝度 0% 自動復元＋DP 信号維持・マルチモニター個別オフ・ウィンドウ配置自動復元） |
 
 ---
 
@@ -50,6 +51,8 @@ ZenGadgets.exe --gadget=eject   # Zen Eject を開く
 ZenGadgets.exe --gadget=clean   # Zen Clean を開く
 ZenGadgets.exe --gadget=awake   # Zen Awake を開く
 ZenGadgets.exe --gadget=clip    # Zen Clip を開く
+ZenGadgets.exe --gadget=screen  # Zen Screen を開く
+ZenGadgets.exe --blackout       # 全画面を即座に DP 安全オフ
 ```
 
 ---

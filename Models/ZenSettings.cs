@@ -31,7 +31,8 @@ public sealed class ZenSettings
         ["eject"] = true,
         ["clean"] = true,
         ["awake"] = true,
-        ["clip"] = true
+        ["clip"] = true,
+        ["screen"] = true
     };
 
     public bool IsGadgetEnabled(string key)
@@ -64,4 +65,10 @@ public sealed class ZenSettings
     // Zen Clip options
     public bool ClipMonitorEnabled { get; set; } = true;
     public int ClipMaxHistory { get; set; } = 60;
+
+    // Zen Screen (DP Hot-Plug protection) options
+    public bool ScreenKeepDpSignal { get; set; } = true;
+    public bool ScreenDimBacklightDdc { get; set; } = true;
+    public bool ScreenRequireDoubleClick { get; set; } = true;
+    public bool ScreenAutoRestoreLayout { get; set; } = true;
 }

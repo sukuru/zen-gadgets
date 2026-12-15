@@ -1,0 +1,121 @@
+<UserControl x:Class="ZenGadgets.Gadgets.Screen.ZenScreenView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="Zen Screen — DP Hot-Plug 対策 &amp; 画面オフ" Foreground="#F8FAFC" FontSize="17" FontWeight="Bold"/>
+                <TextBlock Text="DisplayPort の切断・ウィンドウ配置崩れを防ぎながら、画面だけを安全にオフ（ブラックアウト＋輝度 0%）にします。"
+                           Foreground="#94A3B8" FontSize="11.5" Margin="0,2,0,0"/>
+            </StackPanel>
+            <Button HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource PillToggleButtonStyle}"
+                    Content="モニター再検出" Click="BtnRefreshMonitors_Click"/>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <!-- Hero Action Card -->
+                <Border Background="{StaticResource BgCardSolid}" BorderBrush="#4038BDF8" BorderThickness="1"
+                        CornerRadius="13" Padding="16,14" Margin="0,0,0,11">
+                    <Grid>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="ワンクリック画面オフ（DP 切断ゼロ）" Foreground="#F8FAFC" FontSize="14" FontWeight="Bold"/>
+                            <TextBlock Text="Windows への映像信号を維持したまま完全黒幕＋バックライト 0% にするため、デスクトップ配置が一切崩れません。"
+                                       Foreground="#94A3B8" FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap" MaxWidth="420" HorizontalAlignment="Left"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button x:Name="BtnWakeAll" Visibility="Collapsed" Style="{StaticResource DangerButtonStyle}"
+                                    Content="すべて復帰" Padding="14,7" Margin="0,0,8,0" Click="BtnWakeAll_Click"/>
+                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="全画面を安全オフ"
+                                    Padding="16,8" Click="BtnBlackoutAll_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Individual Monitors List -->
+                <Border Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                        CornerRadius="12" Padding="14,11" Margin="0,0,0,11">
+                    <StackPanel>
+                        <TextBlock Text="接続中のモニター（個別オフ対応）" Foreground="#38BDF8" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <ItemsControl x:Name="MonitorList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#11192A" BorderBrush="#2694A3B8" BorderThickness="1" CornerRadius="9" Padding="12,9" Margin="0,0,0,6">
+                                        <Grid>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border Width="34" Height="26" CornerRadius="5" Background="#162338" BorderBrush="#38BDF8" BorderThickness="1" Margin="0,0,11,0">
+                                                    <TextBlock Text="{Binding OrientationText}" Foreground="#38BDF8" FontSize="10.5" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding FriendlyLabel}" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding ResolutionText}" Foreground="#94A3B8" FontSize="11"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <Button HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                    Style="{StaticResource PillToggleButtonStyle}"
+                                                    Content="{Binding ActionLabel}" Tag="{Binding DeviceName}" Click="BtnToggleMonitor_Click"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- Blackout Options -->
+                <Border Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                        CornerRadius="12" Padding="14,11" Margin="0,0,0,11">
+                    <StackPanel>
+                        <TextBlock Text="画面オフ動作オプション" Foreground="#38BDF8" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <CheckBox x:Name="ChkKeepSignal" Style="{StaticResource ZenCheckBoxStyle}" Margin="0,0,0,7"
+                                  Content="画面オフ中も DP 信号を維持する（OS スリープによる HPD 切断を完全防止）" Click="ChkOption_Click"/>
+                        <CheckBox x:Name="ChkDimDdc" Style="{StaticResource ZenCheckBoxStyle}" Margin="0,0,0,7"
+                                  Content="DDC/CI 対応モニターはバックライト輝度も 0% に落とし、復帰時に元の輝度へ戻す" Click="ChkOption_Click"/>
+                        <CheckBox x:Name="ChkDoubleClickWake" Style="{StaticResource ZenCheckBoxStyle}"
+                                  Content="誤操作防止：Esc キーまたはダブルクリックでのみ復帰する（マウス微動で解除しない）" Click="ChkOption_Click"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Window Layout Snapshot & DP Recovery Guard -->
+                <Border Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                        CornerRadius="12" Padding="14,11">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,6">
+                            <StackPanel>
+                                <TextBlock Text="ウィンドウ配置ガード（万一の DP 切断リカバリ）" Foreground="#34D399" FontSize="12.5" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="TxtSnapshotInfo" Text="まだ配置を記憶していません" Foreground="#94A3B8" FontSize="11" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button Style="{StaticResource PillToggleButtonStyle}" Content="現在の配置を記憶" Margin="0,0,6,0" Click="BtnSaveLayout_Click"/>
+                                <Button x:Name="BtnRestoreLayout" Style="{StaticResource PrimaryButtonStyle}" Content="記憶した配置へ復元" IsEnabled="False" Click="BtnRestoreLayout_Click"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,6,0,0">
+                            <CheckBox x:Name="ChkAutoRestore" Style="{StaticResource ZenCheckBoxStyle}" VerticalAlignment="Center"
+                                      Content="モニター再接続（DP 復帰）を検知したらウィンドウ配置を自動復元する" Click="ChkOption_Click"/>
+                            <Button HorizontalAlignment="Right" Style="{StaticResource PillToggleButtonStyle}"
+                                    Content="配置記憶して OS 省電力オフ" ToolTip="ウィンドウ配置を記憶した上で OS のモニター電源オフ信号を送ります"
+                                    Click="BtnOsPowerOff_Click"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Status Strip -->
+        <Border Grid.Row="2" Background="#121B2B" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                CornerRadius="8" Padding="10,6" Margin="0,10,0,0">
+            <TextBlock x:Name="TxtStatus" Text="準備完了 — モニターごとの画面オフまたは全画面オフを選択してください" Foreground="#94A3B8" FontSize="11.5"/>
+        </Border>
+    </Grid>
+</UserControl>

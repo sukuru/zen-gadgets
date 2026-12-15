@@ -20,6 +20,7 @@ public sealed class TrayIconService : IDisposable
     private ToolStripMenuItem _miEject = null!;
     private ToolStripMenuItem _miClean = null!;
     private ToolStripMenuItem _miClip = null!;
+    private ToolStripMenuItem _miScreenMenu = null!;
     private ToolStripMenuItem _miAwakeMenu = null!;
     private ToolStripSeparator _sepWidget = null!;
     private ToolStripMenuItem _miWidgetToggle = null!;
@@ -41,6 +42,9 @@ public sealed class TrayIconService : IDisposable
     public event Action? OpenHubRequested;
     public event Action? TogglePulseFlyoutRequested;
     public event Action<string>? OpenGadgetRequested;
+    public event Action? BlackoutAllRequested;
+    public event Action? SaveLayoutRequested;
+    public event Action? RestoreLayoutRequested;
     public event Action<int>? AwakePresetRequested; // -1=OFF, 0=Indefinite, >0=Minutes
     public event Action<bool>? ToggleWidgetRequested;
     public event Action<WidgetLayoutMode>? WidgetLayoutChanged;
@@ -103,6 +107,23 @@ public sealed class TrayIconService : IDisposable
         _miEject = AddGadgetMenuItem(menu, "Zen Eject（USB安全取り外し）", () => OpenGadgetRequested?.Invoke("eject"));
         _miClean = AddGadgetMenuItem(menu, "Zen Clean（安全ワンクリック掃除）", () => OpenGadgetRequested?.Invoke("clean"));
         _miClip = AddGadgetMenuItem(menu, "Zen Clip（クリップボード履歴）", () => OpenGadgetRequested?.Invoke("clip"));
+
+        _miScreenMenu = new ToolStripMenuItem("Zen Screen（DP対策・画面オフ）");
+        var miBlackout = new ToolStripMenuItem("全画面を DP 安全オフ（ブラックアウト）") { Font = new Font("Yu Gothic UI", 9.2f, FontStyle.Bold) };
+        miBlackout.Click += (_, _) => BlackoutAllRequested?.Invoke();
+        _miScreenMenu.DropDownItems.Add(miBlackout);
+        _miScreenMenu.DropDownItems.Add(new ToolStripSeparator());
+        var miSaveLay = new ToolStripMenuItem("現在のウィンドウ配置を記憶");
+        miSaveLay.Click += (_, _) => SaveLayoutRequested?.Invoke();
+        _miScreenMenu.DropDownItems.Add(miSaveLay);
+        var miRestLay = new ToolStripMenuItem("記憶したウィンドウ配置へ復元");
+        miRestLay.Click += (_, _) => RestoreLayoutRequested?.Invoke();
+        _miScreenMenu.DropDownItems.Add(miRestLay);
+        _miScreenMenu.DropDownItems.Add(new ToolStripSeparator());
+        var miScreenOpen = new ToolStripMenuItem("Zen Screen 画面を開く（個別モニター指定）");
+        miScreenOpen.Click += (_, _) => OpenGadgetRequested?.Invoke("screen");
+        _miScreenMenu.DropDownItems.Add(miScreenOpen);
+        menu.Items.Add(_miScreenMenu);
 
         _miAwakeMenu = new ToolStripMenuItem("Zen Awake（スリープ防止: OFF）");
         AddAwakeSub(_miAwakeMenu, "無期限で ON", 0);
@@ -231,6 +252,7 @@ public sealed class TrayIconService : IDisposable
         _miEject.Visible = s.IsGadgetEnabled("eject");
         _miClean.Visible = s.IsGadgetEnabled("clean");
         _miClip.Visible = s.IsGadgetEnabled("clip");
+        _miScreenMenu.Visible = s.IsGadgetEnabled("screen");
         _miAwakeMenu.Visible = s.IsGadgetEnabled("awake");
 
         _sepWidget.Visible = pulseOn;
