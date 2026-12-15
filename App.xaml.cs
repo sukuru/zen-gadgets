@@ -204,6 +204,11 @@ public partial class App : Application
             _screenService?.WakeMonitor(sc?.DeviceName ?? mon);
             return $"Woke {mon}";
         }
+        if (cmd == "screen-status")
+        {
+            var devs = _screenService?.GetBlackedOutDevices() ?? Array.Empty<string>();
+            return devs.Count == 0 ? "NONE" : string.Join("|", devs);
+        }
         if (cmd == "screen-wake-all")
         {
             _screenService?.WakeAll();

@@ -46,7 +46,7 @@
 ### コマンドライン操作（AI エージェント / スクリプト向け `--json` 対応）
 ```powershell
 ZenGadgets.exe help --json                       # コマンド一覧
-ZenGadgets.exe status --json                     # CPU/RAM/GPU/Disk/Net リアルタイム取得
+ZenGadgets.exe status --json                     # CPU/RAM/GPU/温度/全ドライブ残量/モニター詳細(DP・Hz・消灯状態)/ロック状態/スリープ復帰履歴/上位プロセス Top 5 を一括取得
 ZenGadgets.exe launch list --json                # ランチャー一覧
 ZenGadgets.exe launch add "C:\path\app.exe" --name "MyApp" --category "開発" --json
 ZenGadgets.exe launch run "MyApp" --json         # 登録アプリを起動

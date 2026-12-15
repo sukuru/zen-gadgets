@@ -33,6 +33,7 @@ public sealed class ZenScreenService : IDisposable
 
     public WindowLayoutGuard LayoutGuard { get; }
     public bool IsAnyBlackedOut => _overlays.Count > 0;
+    public IReadOnlyList<string> GetBlackedOutDevices() => _overlays.Keys.ToList();
 
     public event Action? StateChanged;
     public event Action<string>? StatusChanged;

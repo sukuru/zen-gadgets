@@ -75,7 +75,7 @@
                         </Border>
                         <TextBlock Text="Zen Gadgets" Foreground="#F8FAFC" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
                         <Border CornerRadius="8" Background="#1838BDF8" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="v1.4" Foreground="#38BDF8" FontSize="10" FontWeight="SemiBold"/>
+                            <TextBlock Text="v1.5" Foreground="#38BDF8" FontSize="10" FontWeight="SemiBold"/>
                         </Border>
                     </StackPanel>
 
@@ -605,7 +605,7 @@
                             <Border Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="16,12">
                                 <Grid>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Zen Gadgets v1.4.0 — 完全ローカル動作 / 外部通信なし / AI CLI 対応" Foreground="#CBD5E1" FontSize="12" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Zen Gadgets v1.5.0 — 完全ローカル動作 / 外部通信なし / AI CLI 対応" Foreground="#CBD5E1" FontSize="12" FontWeight="SemiBold"/>
                                         <TextBlock Text="ウィンドウを閉じるとタスクバー右端のトレイへ格納されます。" Foreground="#64748B" FontSize="11" Margin="0,2,0,0"/>
                                     </StackPanel>
                                     <Button HorizontalAlignment="Right" Style="{StaticResource DangerButtonStyle}" Content="Zen Gadgets を完全終了" Click="BtnExit_Click"/>

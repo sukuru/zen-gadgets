@@ -3,13 +3,21 @@ using System.Text;
 
 namespace ZenGadgets.Native;
 
+/// <summary>
+/// Zero-admin, zero-driver CPU temperature reader supporting multiple user-mode bridges:
+/// 1) HWiNFO64 shared memory (Global\HWiNFO_SENS_SM2)
+/// 2) Core Temp shared memory (CoreTempMappingObject)
+/// 3) MSI Afterburner shared memory (MAHMSharedMemory)
+/// 4) Windows ACPI / PDH Thermal Zone counters
+/// Returns (null, null) cleanly if no user-mode CPU thermal provider is active.
+/// </summary>
 internal sealed class CpuTempReader : IDisposable
 {
     private IntPtr _pdhQuery;
     private readonly List<IntPtr> _thermalCounters = new();
     private bool _pdhInitialized;
-    private DateTime _nextHwInfoProbeUtc = DateTime.MinValue;
-    private bool _hwInfoDetected;
+    private DateTime _nextSharedMemProbeUtc = DateTime.MinValue;
+    private string? _detectedSharedMemKind;
 
     public CpuTempReader() => InitThermalZonePdh();
 
@@ -50,21 +58,32 @@ internal sealed class CpuTempReader : IDisposable
     public (double? TempC, string? Source) Read()
     {
         DateTime utcNow = DateTime.UtcNow;
-        if (_hwInfoDetected || utcNow >= _nextHwInfoProbeUtc)
+
+        if (_detectedSharedMemKind != null || utcNow >= _nextSharedMemProbeUtc)
         {
-            var hwinfo = TryReadHwInfoSharedMemory();
-            if (hwinfo.HasValue)
+            if (_detectedSharedMemKind is null or "HWiNFO")
             {
-                _hwInfoDetected = true;
-                return (hwinfo.Value, "HWiNFO");
+                var hw = TryReadHwInfoSharedMemory();
+                if (hw.HasValue) { _detectedSharedMemKind = "HWiNFO"; return (Math.Round(hw.Value, 1), "HWiNFO"); }
             }
-            _hwInfoDetected = false;
-            _nextHwInfoProbeUtc = utcNow.AddSeconds(30);
+            if (_detectedSharedMemKind is null or "CoreTemp")
+            {
+                var ct = TryReadCoreTempSharedMemory();
+                if (ct.HasValue) { _detectedSharedMemKind = "CoreTemp"; return (Math.Round(ct.Value, 1), "CoreTemp"); }
+            }
+            if (_detectedSharedMemKind is null or "Afterburner")
+            {
+                var ab = TryReadAfterburnerSharedMemory();
+                if (ab.HasValue) { _detectedSharedMemKind = "Afterburner"; return (Math.Round(ab.Value, 1), "Afterburner"); }
+            }
+
+            _detectedSharedMemKind = null;
+            _nextSharedMemProbeUtc = utcNow.AddSeconds(30);
         }
 
         var tz = TryReadThermalZone();
         if (tz.HasValue)
-            return (tz.Value, "ACPI");
+            return (Math.Round(tz.Value, 1), "ACPI");
 
         return (null, null);
     }
@@ -127,6 +146,70 @@ internal sealed class CpuTempReader : IDisposable
                     fallbackCpuTemp = value;
             }
             return fallbackCpuTemp;
+        }
+        catch { return null; }
+    }
+
+    private static double? TryReadCoreTempSharedMemory()
+    {
+        try
+        {
+            using var mmf = MemoryMappedFile.OpenExisting("CoreTempMappingObject", MemoryMappedFileRights.Read);
+            using var accessor = mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
+
+            // CORE_TEMP_SHARED_DATA:
+            // uiLoad[256] (1024) + uiTjMax[128] (512) + uiCoreCnt (4) + uiCPUCnt (4) + fTemp[256] (1024)
+            uint coreCnt = accessor.ReadUInt32(1024 + 512);
+            if (coreCnt == 0 || coreCnt > 256) return null;
+
+            int tempOffset = 1024 + 512 + 8;
+            int fahrenheitOffset = tempOffset + 1024 + 4 + 4 + 4 + 4 + 100; // ucFahrenheit at end of basic struct
+            bool isFahrenheit = false;
+            try { isFahrenheit = accessor.ReadByte(fahrenheitOffset) != 0; } catch { }
+
+            double maxC = double.MinValue;
+            for (int i = 0; i < Math.Min((int)coreCnt, 64); i++)
+            {
+                float t = accessor.ReadSingle(tempOffset + i * 4);
+                double c = isFahrenheit ? (t - 32.0) * 5.0 / 9.0 : t;
+                if (c > 15.0 && c < 120.0 && c > maxC)
+                    maxC = c;
+            }
+            return maxC > double.MinValue ? maxC : null;
+        }
+        catch { return null; }
+    }
+
+    private static double? TryReadAfterburnerSharedMemory()
+    {
+        try
+        {
+            using var mmf = MemoryMappedFile.OpenExisting("MAHMSharedMemory", MemoryMappedFileRights.Read);
+            using var accessor = mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
+
+            uint sig = accessor.ReadUInt32(0);
+            if (sig != 0x4D41484D) return null; // "MAHM"
+
+            uint headerSize = accessor.ReadUInt32(8);
+            uint numEntries = accessor.ReadUInt32(12);
+            uint entrySize = accessor.ReadUInt32(16);
+            if (entrySize < 520 || numEntries == 0 || numEntries > 1024) return null;
+
+            byte[] nameBuf = new byte[260];
+            for (uint i = 0; i < numEntries; i++)
+            {
+                long off = headerSize + (long)i * entrySize;
+                accessor.ReadArray(off, nameBuf, 0, 260);
+                int z = Array.IndexOf(nameBuf, (byte)0);
+                string name = Encoding.ASCII.GetString(nameBuf, 0, z >= 0 ? z : 260);
+                if (!name.Contains("CPU temperature", StringComparison.OrdinalIgnoreCase)) continue;
+
+                // szSrcName(260) + szSrcUnits(260) + szLocalizedName(260) + szLocalizedUnits(260) + szRecommendedFormat(260) = 1300
+                float val = accessor.ReadSingle(off + 1300);
+                if (val > 15.0f && val < 120.0f)
+                    return val;
+            }
+            return null;
         }
         catch { return null; }
     }

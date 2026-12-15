@@ -63,7 +63,7 @@ public static class ZenCliHandler
             return cmd switch
             {
                 "help" or "--help" or "-h" => HandleHelp(json),
-                "version" or "--version" => PrintOk(json, new { version = "1.4.0", product = "Zen Gadgets" }, "Zen Gadgets 1.4.0"),
+                "version" or "--version" => PrintOk(json, new { version = "1.5.0", product = "Zen Gadgets" }, "Zen Gadgets 1.5.0"),
                 "status" => HandleStatus(json),
                 "launch" => HandleLaunch(rest, json),
                 "eject" => HandleEject(rest, json),
@@ -94,23 +94,156 @@ public static class ZenCliHandler
         using var ts = new TelemetryService();
         ts.CollectTopProcesses = true;
         _ = ts.SampleOnce();
-        Thread.Sleep(550);
+        Thread.Sleep(920); // >= 0.85s so per-process CPU deltas populate cleanly
         var s = ts.SampleOnce();
+
+        // Safe non-fatal reads for extended diagnostics
+        var (residentConnected, blackedOutDevices) = QueryResidentScreenBlackout();
+        List<DisplayDetailInfo> monitors;
+        try { monitors = DisplayInfoReader.GetActiveDisplays(residentConnected ? blackedOutDevices : null); }
+        catch { monitors = new List<DisplayDetailInfo>(); }
+
+        SessionLockInfo session;
+        try { session = SessionStateReader.Read(); }
+        catch { session = new SessionLockInfo(); }
+
+        PowerHistorySummary powerHistory;
+        try { powerHistory = PowerHistoryReader.ReadRecent(5); }
+        catch { powerHistory = new PowerHistorySummary(); }
 
         var data = new
         {
             health = s.HealthLabel,
             uptimeSec = (long)s.Uptime.TotalSeconds,
             processCount = s.ProcessCount,
-            cpu = new { name = s.CpuName, percent = Math.Round(s.CpuPercent, 1), clockGhz = Math.Round(s.CpuClockGhz, 2), cores = s.LogicalCores, tempC = s.CpuTempC },
-            memory = new { percent = Math.Round(s.MemoryPercent, 1), usedGb = Math.Round(s.MemoryUsedGb, 2), totalGb = Math.Round(s.MemoryTotalGb, 2), availableGb = Math.Round(s.MemoryAvailableGb, 2) },
-            gpu = new { available = s.GpuAvailable, name = s.GpuName, source = s.GpuSource, percent = Math.Round(s.GpuPercent, 1), tempC = s.GpuTempC, vramUsedGb = Math.Round(s.GpuVramUsedGb, 2), vramTotalGb = Math.Round(s.GpuVramTotalGb, 2), powerWatts = s.GpuPowerWatts },
-            disk = new { activePercent = Math.Round(s.DiskActivePercent, 1), readBps = Math.Round(s.DiskReadBytesPerSec, 0), writeBps = Math.Round(s.DiskWriteBytesPerSec, 0), drives = s.Drives.Select(d => new { d.Name, d.Label, totalGb = Math.Round(d.TotalGb, 1), freeGb = Math.Round(d.FreeGb, 1), usedPercent = Math.Round(d.UsagePercent, 1) }) },
-            network = new { adapter = s.NetworkAdapterName, downBps = Math.Round(s.NetDownBytesPerSec, 0), upBps = Math.Round(s.NetUpBytesPerSec, 0) }
+            cpu = new
+            {
+                name = s.CpuName,
+                percent = Math.Round(s.CpuPercent, 1),
+                clockGhz = Math.Round(s.CpuClockGhz, 2),
+                cores = s.LogicalCores,
+                tempC = s.CpuTempC,
+                tempSource = s.CpuTempSource
+            },
+            memory = new
+            {
+                percent = Math.Round(s.MemoryPercent, 1),
+                usedGb = Math.Round(s.MemoryUsedGb, 2),
+                totalGb = Math.Round(s.MemoryTotalGb, 2),
+                availableGb = Math.Round(s.MemoryAvailableGb, 2)
+            },
+            gpu = new
+            {
+                available = s.GpuAvailable,
+                name = s.GpuName,
+                source = s.GpuSource,
+                percent = Math.Round(s.GpuPercent, 1),
+                tempC = s.GpuTempC,
+                vramUsedGb = Math.Round(s.GpuVramUsedGb, 2),
+                vramTotalGb = Math.Round(s.GpuVramTotalGb, 2),
+                powerWatts = s.GpuPowerWatts,
+                fanPercent = s.GpuFanPercent
+            },
+            temperatures = new
+            {
+                cpuC = s.CpuTempC,
+                cpuSource = s.CpuTempSource,
+                gpuC = s.GpuTempC,
+                gpuSource = s.GpuTempC.HasValue ? s.GpuSource : null
+            },
+            disk = new
+            {
+                activePercent = Math.Round(s.DiskActivePercent, 1),
+                readBps = Math.Round(s.DiskReadBytesPerSec, 0),
+                writeBps = Math.Round(s.DiskWriteBytesPerSec, 0),
+                drives = s.Drives.Select(d =>
+                {
+                    double freePct = d.TotalGb > 0 ? Math.Round(d.FreeGb / d.TotalGb * 100.0, 1) : 0;
+                    return new
+                    {
+                        name = d.Name,
+                        label = d.Label,
+                        totalGb = Math.Round(d.TotalGb, 1),
+                        usedGb = Math.Round(d.UsedGb, 1),
+                        freeGb = Math.Round(d.FreeGb, 1),
+                        usedPercent = Math.Round(d.UsagePercent, 1),
+                        freePercent = freePct,
+                        lowSpaceWarning = freePct < 15.0 || d.FreeGb < 100.0
+                    };
+                }).ToList()
+            },
+            network = new
+            {
+                adapter = s.NetworkAdapterName,
+                downBps = Math.Round(s.NetDownBytesPerSec, 0),
+                upBps = Math.Round(s.NetUpBytesPerSec, 0)
+            },
+            displays = new
+            {
+                count = monitors.Count,
+                residentConnected,
+                blackoutActive = residentConnected ? (bool?)(blackedOutDevices.Count > 0) : null,
+                blackoutMonitors = residentConnected ? blackedOutDevices : new List<string>(),
+                monitors = monitors.Select(m => new
+                {
+                    deviceName = m.DeviceName,
+                    name = m.Name,
+                    connection = m.Connection,
+                    width = m.Width,
+                    height = m.Height,
+                    refreshRateHz = m.RefreshRateHz,
+                    orientation = m.Orientation,
+                    primary = m.Primary,
+                    x = m.X,
+                    y = m.Y,
+                    blackout = m.Blackout
+                }).ToList()
+            },
+            session = new
+            {
+                locked = session.Locked,
+                interactive = session.Interactive,
+                state = session.State,
+                consoleSessionId = session.ConsoleSessionId,
+                source = session.Source
+            },
+            powerHistory = new
+            {
+                lastSleepAt = powerHistory.LastSleepAt,
+                lastWakeAt = powerHistory.LastWakeAt,
+                lastWakeSource = powerHistory.LastWakeSource,
+                lastWakeSourceDetail = powerHistory.LastWakeSourceDetail,
+                lastWakeLikelyWol = powerHistory.LastWakeLikelyWol,
+                history = powerHistory.History.Select(h => new
+                {
+                    eventType = h.EventType,
+                    sleepTime = h.SleepTime,
+                    wakeTime = h.WakeTime,
+                    sleepDurationSec = h.SleepDurationSec,
+                    wakeSource = h.WakeSource,
+                    wakeSourceDetail = h.WakeSourceDetail,
+                    likelyWakeOnLan = h.LikelyWakeOnLan
+                }).ToList()
+            },
+            topProcesses = new
+            {
+                cpu = s.TopCpuProcesses.Select(p => new { pid = p.Pid, name = p.Name, cpuPercent = Math.Round(p.CpuPercent, 1), memoryMb = Math.Round(p.MemoryMb, 1) }).ToList(),
+                memory = s.TopMemoryProcesses.Select(p => new { pid = p.Pid, name = p.Name, cpuPercent = Math.Round(p.CpuPercent, 1), memoryMb = Math.Round(p.MemoryMb, 1) }).ToList()
+            }
         };
 
-        string text = $"[{s.HealthLabel}] CPU {s.CpuPercent:0.0}% ({s.CpuClockGhz:0.00} GHz) | RAM {s.MemoryPercent:0.0}% ({s.MemoryUsedGb:0.1}/{s.MemoryTotalGb:0.0} GB) | GPU {(s.GpuAvailable ? $"{s.GpuName} {s.GpuPercent:0}% {(s.GpuTempC.HasValue ? $"{s.GpuTempC:0}C" : "")}" : "N/A")} | Net ↓{FormatHelper.FormatSpeed(s.NetDownBytesPerSec)} ↑{FormatHelper.FormatSpeed(s.NetUpBytesPerSec)}";
+        string monText = string.Join(", ", monitors.Select(m => $"{m.Name}({m.Width}x{m.Height}@{m.RefreshRateHz?.ToString("0") ?? "?"}Hz {m.Connection})"));
+        string text = $"[{s.HealthLabel}] CPU {s.CpuPercent:0.0}% ({s.CpuClockGhz:0.00} GHz) | RAM {s.MemoryPercent:0.0}% ({s.MemoryUsedGb:0.1}/{s.MemoryTotalGb:0.0} GB) | GPU {(s.GpuAvailable ? $"{s.GpuName} {s.GpuPercent:0}% {(s.GpuTempC.HasValue ? $"{s.GpuTempC:0}C" : "")}" : "N/A")} | Session={session.State} | Monitors=[{monText}]";
         return PrintOk(json, data, text);
+    }
+
+    private static (bool Connected, List<string> BlackedOut) QueryResidentScreenBlackout()
+    {
+        string? reply = SendIpcCommand("screen-status");
+        if (reply == null) return (false, new List<string>());
+        if (reply.Equals("NONE", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(reply))
+            return (true, new List<string>());
+        return (true, reply.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList());
     }
 
     // ==================== launch ====================
@@ -406,18 +539,16 @@ public static class ZenCliHandler
 
         if (sub == "monitors")
         {
-            var screens = System.Windows.Forms.Screen.AllScreens.Select(sc => new
+            var (connected, blackedOut) = QueryResidentScreenBlackout();
+            var monitors = DisplayInfoReader.GetActiveDisplays(connected ? blackedOut : null);
+            return PrintOk(json, new
             {
-                deviceName = sc.DeviceName,
-                primary = sc.Primary,
-                x = sc.Bounds.X,
-                y = sc.Bounds.Y,
-                width = sc.Bounds.Width,
-                height = sc.Bounds.Height,
-                orientation = sc.Bounds.Height > sc.Bounds.Width ? "portrait" : "landscape"
-            }).ToList();
-            return PrintOk(json, new { count = screens.Count, monitors = screens },
-                string.Join(Environment.NewLine, screens.Select(m => $"{m.deviceName} {(m.primary ? "[Primary] " : "")}{m.width}x{m.height} ({m.orientation})")));
+                count = monitors.Count,
+                residentConnected = connected,
+                blackoutActive = connected ? (bool?)(blackedOut.Count > 0) : null,
+                blackoutMonitors = connected ? blackedOut : new List<string>(),
+                monitors
+            }, string.Join(Environment.NewLine, monitors.Select(m => $"{m.DeviceName} {m.Name} {(m.Primary ? "[Primary] " : "")}{m.Width}x{m.Height}@{m.RefreshRateHz?.ToString("0.#") ?? "?"}Hz ({m.Connection}, {m.Orientation})")));
         }
 
         string? mon = GetOption(rest, "--monitor");
@@ -496,8 +627,8 @@ public static class ZenCliHandler
             "screen monitors|blackout|wake|save-layout|restore-layout [--monitor X] [--json]",
             "gadgets list|enable|disable|order ... [--json]   : Manage gadget ON/OFF and display order"
         };
-        return PrintOk(json, new { product = "Zen Gadgets", version = "1.4.0", commands },
-            "Zen Gadgets v1.4.0 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
+        return PrintOk(json, new { product = "Zen Gadgets", version = "1.5.0", commands },
+            "Zen Gadgets v1.5.0 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
     }
 
     // ==================== IPC & Helpers ====================

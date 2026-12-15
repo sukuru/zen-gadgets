@@ -9,7 +9,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>ZenGadgets</AssemblyName>
     <RootNamespace>ZenGadgets</RootNamespace>
-    <Version>1.4.0</Version>
+    <Version>1.5.0</Version>
     <Product>Zen Gadgets</Product>
     <Authors>Zen</Authors>
     <Description>Zen Gadgets — Lightweight Windows utility suite &amp; AI-ready CLI (Pulse, Launch, Tidy, Eject, Clean, Awake, Clip, Screen)</Description>
