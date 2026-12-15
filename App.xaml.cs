@@ -350,16 +350,20 @@ public partial class App : Application
         _dashboard.WidgetOpacityChanged += SetWidgetOpacity;
         _dashboard.AutoStartChanged += SetAutoStart;
         _dashboard.ExitRequested += ExitApplication;
-        _dashboard.VisibilityStateChanged += visible =>
-        {
-            if (_telemetry != null)
-            {
-                _telemetry.CollectTopProcesses = visible;
-                if (visible && _telemetry.Latest != null)
-                    _dashboard.UpdateSnapshot(_telemetry.Latest);
-            }
-        };
+        _dashboard.VisibilityStateChanged += _ => UpdateProcessCollectionState();
         return _dashboard;
+    }
+
+    private void UpdateProcessCollectionState()
+    {
+        if (_telemetry == null) return;
+        bool needProcs = (_dashboard?.IsVisible == true) || (_hub?.IsPulseTabVisible == true);
+        _telemetry.CollectTopProcesses = needProcs;
+        if (needProcs && _telemetry.Latest != null)
+        {
+            if (_dashboard is { IsVisible: true }) _dashboard.UpdateSnapshot(_telemetry.Latest);
+            if (_hub is { IsVisible: true }) _hub.UpdateSnapshot(_telemetry.Latest);
+        }
     }
 
     private void OpenHub(string initialTab)
@@ -369,6 +373,7 @@ public partial class App : Application
         {
             _hub = new ZenHubWindow(_settingsService, _awakeService, _clipService, _screenService, _launchService);
             _hub.OpenPulseFlyoutRequested += () => EnsureDashboard().ShowAnchoredNearTray();
+            _hub.PulseVisibilityChanged += _ => UpdateProcessCollectionState();
             _hub.OpenGadgetStandaloneRequested += key => OpenGadget(key, forceStandalone: true);
             _hub.GadgetEnabledChanged += SetGadgetEnabled;
             _hub.GadgetOrderMoveRequested += MoveGadgetOrder;
@@ -383,6 +388,7 @@ public partial class App : Application
             _hub.Closed += (_, _) =>
             {
                 _hub = null;
+                UpdateProcessCollectionState();
                 Win32Native.TrimMemory();
             };
         }

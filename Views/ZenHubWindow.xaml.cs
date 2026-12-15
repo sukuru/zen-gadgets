@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -24,11 +25,16 @@ public partial class ZenHubWindow : Window
     private readonly ZenScreenService _screenService;
     private readonly ZenLaunchService _launchService;
     private bool _suppressSlider;
+    private bool _hubProcSortByMemory;
+    private SystemSnapshot? _lastSnapshot;
+
+    public bool IsPulseTabVisible => IsVisible && PagePulse.Visibility == Visibility.Visible;
 
     private readonly Dictionary<string, System.Windows.Controls.Button> _navButtons;
     private readonly Dictionary<string, Border> _homeCards;
 
     public event Action? OpenPulseFlyoutRequested;
+    public event Action<bool>? PulseVisibilityChanged;
     public event Action<string>? OpenGadgetStandaloneRequested;
     public event Action<string, bool>? GadgetEnabledChanged;
     public event Action<string, int>? GadgetOrderMoveRequested;
@@ -53,9 +59,31 @@ public partial class ZenHubWindow : Window
     private static readonly SolidColorBrush PillInactiveBorder = Freeze(Color.FromRgb(51, 65, 85));
     private static readonly SolidColorBrush TextWhite = Freeze(Color.FromRgb(248, 250, 252));
     private static readonly SolidColorBrush BrushGreen = Freeze(Color.FromRgb(52, 211, 153));
+    private static readonly SolidColorBrush BrushAmber = Freeze(Color.FromRgb(251, 191, 36));
+    private static readonly SolidColorBrush BrushRed = Freeze(Color.FromRgb(248, 113, 113));
+    private static readonly SolidColorBrush BrushCpu = Freeze(Color.FromRgb(56, 189, 248));
+    private static readonly SolidColorBrush BrushMem = Freeze(Color.FromRgb(167, 139, 250));
     private static readonly SolidColorBrush AwakeBadgeOnBg = Freeze(Color.FromArgb(40, 52, 211, 153));
     private static readonly SolidColorBrush AwakeBadgeOffBg = Freeze(Color.FromRgb(30, 41, 59));
     private static readonly SolidColorBrush DividerBrush = Freeze(Color.FromRgb(30, 41, 59));
+
+    private sealed class HubDriveRowVm
+    {
+        public string HeaderText { get; init; } = "";
+        public string PercentText { get; init; } = "";
+        public string DetailText { get; init; } = "";
+        public double BarWidth { get; init; }
+        public Brush BarBrush { get; init; } = BrushGreen;
+    }
+
+    private sealed class HubProcRowVm
+    {
+        public string Name { get; init; } = "";
+        public string CpuText { get; init; } = "";
+        public string MemText { get; init; } = "";
+        public double BarWidth { get; init; }
+        public Brush BarBrush { get; init; } = BrushCpu;
+    }
 
     private static readonly Dictionary<string, (string Title, string TagText, Color TagColor, string Desc)> GadgetMeta = new()
     {
@@ -112,6 +140,7 @@ public partial class ZenHubWindow : Window
 
         SyncSettingsUi(settingsService.Current);
         RefreshAwakeBadge();
+        UpdateHubProcSortButtons();
         SelectTab("Home");
     }
 
@@ -167,6 +196,8 @@ public partial class ZenHubWindow : Window
         SetNav(NavClip, tab == "Clip");
         SetNav(NavScreen, tab == "Screen");
         SetNav(NavSettings, tab == "Settings");
+
+        PulseVisibilityChanged?.Invoke(tab == "Pulse");
     }
 
     private static void SetNav(System.Windows.Controls.Button btn, bool active)
@@ -353,6 +384,7 @@ public partial class ZenHubWindow : Window
 
     public void UpdateSnapshot(SystemSnapshot snap)
     {
+        _lastSnapshot = snap;
         SideCpu.Text = $"{snap.CpuPercent:0}%";
         SideMem.Text = $"{snap.MemoryPercent:0}%";
         SideGpu.Text = snap.GpuAvailable
@@ -362,29 +394,173 @@ public partial class ZenHubWindow : Window
 
         if (PagePulse.Visibility != Visibility.Visible) return;
 
-        HubPulseSub.Text = $"{snap.CpuName} · 稼働 {FormatHelper.FormatUptime(snap.Uptime)} · プロセス {snap.ProcessCount}";
-        HubGaugeCpu.Value = snap.CpuPercent;
-        HubCpuMeta.Text = snap.CpuTempC.HasValue ? $"{snap.CpuClockGhz:0.00} GHz · {snap.CpuTempC:0}°C" : $"{snap.CpuClockGhz:0.00} GHz";
-        HubChartCpu.Values = snap.CpuHistory;
+        // Health & Battery
+        TxtHubHealth.Text = snap.HealthLabel;
+        if (snap.HealthLabel == "高負荷")
+        {
+            TxtHubHealth.Foreground = BrushRed;
+            HubHealthBadge.Background = Freeze(Color.FromArgb(40, 248, 113, 113));
+            HubHealthBadge.BorderBrush = Freeze(Color.FromArgb(120, 248, 113, 113));
+        }
+        else if (snap.HealthLabel == "やや高負荷")
+        {
+            TxtHubHealth.Foreground = BrushAmber;
+            HubHealthBadge.Background = Freeze(Color.FromArgb(40, 251, 191, 36));
+            HubHealthBadge.BorderBrush = Freeze(Color.FromArgb(120, 251, 191, 36));
+        }
+        else
+        {
+            TxtHubHealth.Foreground = BrushGreen;
+            HubHealthBadge.Background = Freeze(Color.FromArgb(36, 52, 211, 153));
+            HubHealthBadge.BorderBrush = Freeze(Color.FromArgb(110, 52, 211, 153));
+        }
 
+        if (snap.HasBattery)
+        {
+            HubBatteryBadge.Visibility = Visibility.Visible;
+            TxtHubBattery.Text = snap.IsCharging ? $"充電 {snap.BatteryPercent}%" : $"残 {snap.BatteryPercent}%";
+        }
+        else HubBatteryBadge.Visibility = Visibility.Collapsed;
+
+        HubPulseSub.Text = $"{snap.CpuName} · 稼働 {FormatHelper.FormatUptime(snap.Uptime)} · プロセス {snap.ProcessCount}";
+
+        // CPU
+        HubCpuName.Text = snap.CpuName;
+        HubGaugeCpu.Value = snap.CpuPercent;
+        HubCpuClock.Text = snap.CpuClockGhz > 0 ? $"{snap.CpuClockGhz:0.00} GHz" : "— GHz";
+        HubCpuCores.Text = $"{snap.LogicalCores} スレッド";
+        HubChartCpu.Values = snap.CpuHistory;
+        if (snap.CpuTempC.HasValue)
+        {
+            HubCpuTemp.Text = $"{snap.CpuTempC:0}°C";
+            HubCpuTemp.Foreground = TempBrush(snap.CpuTempC.Value);
+            HubCpuTempPill.ToolTip = $"CPU温度 ({snap.CpuTempSource})";
+        }
+        else
+        {
+            HubCpuTemp.Text = "—";
+            HubCpuTemp.Foreground = NavInactiveFg;
+        }
+
+        // Memory
         HubGaugeMem.Value = snap.MemoryPercent;
-        HubMemMeta.Text = $"{snap.MemoryUsedGb:0.1} / {snap.MemoryTotalGb:0.0} GB";
+        HubMemTotal.Text = $"{snap.MemoryTotalGb:0.0} GB 実装";
+        HubMemAvail.Text = $"空き {snap.MemoryAvailableGb:0.0}G";
+        HubMemUsed.Text = $"{snap.MemoryUsedGb:0.1} / {snap.MemoryTotalGb:0.0} GB";
+        HubMemCommit.Text = $"コミット {snap.CommitUsedGb:0.1}/{snap.CommitLimitGb:0.0}G";
         HubChartMem.Values = snap.MemoryHistory;
 
-        HubGaugeGpu.Value = snap.GpuAvailable ? snap.GpuPercent : 0;
-        HubGpuMeta.Text = snap.GpuAvailable
-            ? (snap.GpuTempC.HasValue ? $"{snap.GpuName} · {snap.GpuTempC:0}°C" : snap.GpuName)
-            : "未検出";
-        HubChartGpu.Values = snap.GpuAvailable ? snap.GpuHistory : null;
+        // GPU
+        if (snap.GpuAvailable)
+        {
+            HubGpuName.Text = snap.GpuName;
+            HubGaugeGpu.Value = snap.GpuPercent;
+            HubGpuVram.Text = snap.GpuVramTotalGb > 0
+                ? $"VRAM {snap.GpuVramUsedGb:0.1}/{snap.GpuVramTotalGb:0.0}G"
+                : $"VRAM {snap.GpuVramUsedGb:0.1}G";
+            if (snap.GpuPowerWatts.HasValue || snap.GpuFanPercent.HasValue)
+            {
+                string p = snap.GpuPowerWatts.HasValue ? $"{snap.GpuPowerWatts:0}W" : "—";
+                string f = snap.GpuFanPercent.HasValue ? $" · Fan {snap.GpuFanPercent}%" : "";
+                HubGpuPower.Text = $"{p}{f}";
+            }
+            else HubGpuPower.Text = string.IsNullOrEmpty(snap.GpuSource) ? "—" : $"{snap.GpuSource} 計測";
 
-        HubGaugeDisk.Value = snap.DiskActivePercent;
-        HubDiskMeta.Text = $"R {FormatHelper.FormatSpeedCompact(snap.DiskReadBytesPerSec)} / W {FormatHelper.FormatSpeedCompact(snap.DiskWriteBytesPerSec)}";
-        HubChartDisk.Values = snap.DiskHistory;
+            if (snap.GpuTempC.HasValue)
+            {
+                HubGpuTemp.Text = $"{snap.GpuTempC:0}°C";
+                HubGpuTemp.Foreground = TempBrush(snap.GpuTempC.Value);
+            }
+            else
+            {
+                HubGpuTemp.Text = "—";
+                HubGpuTemp.Foreground = NavInactiveFg;
+            }
+            HubChartGpu.Values = snap.GpuHistory;
+        }
+        else
+        {
+            HubGpuName.Text = "未検出";
+            HubGaugeGpu.Value = 0;
+            HubGpuTemp.Text = "—";
+            HubGpuVram.Text = "VRAM —";
+            HubGpuPower.Text = "—";
+            HubChartGpu.Values = null;
+        }
 
+        // Network
         HubNetName.Text = snap.NetworkAdapterName;
-        HubNetSpeed.Text = $"↓ {FormatHelper.FormatSpeed(snap.NetDownBytesPerSec)}   ↑ {FormatHelper.FormatSpeed(snap.NetUpBytesPerSec)}";
+        HubNetDown.Text = FormatHelper.FormatSpeed(snap.NetDownBytesPerSec);
+        HubNetUp.Text = FormatHelper.FormatSpeed(snap.NetUpBytesPerSec);
+        HubNetSessionDown.Text = $"計 {FormatHelper.FormatBytes(snap.NetSessionDownBytes)}";
+        HubNetSessionUp.Text = $"計 {FormatHelper.FormatBytes(snap.NetSessionUpBytes)}";
         HubChartNet.Values = snap.NetDownHistoryKb;
         HubChartNet.SecondaryValues = snap.NetUpHistoryKb;
+
+        // Disk & Drives
+        HubDiskActive.Text = $"稼働 {snap.DiskActivePercent:0}%";
+        HubDiskRead.Text = FormatHelper.FormatSpeed(snap.DiskReadBytesPerSec);
+        HubDiskWrite.Text = FormatHelper.FormatSpeed(snap.DiskWriteBytesPerSec);
+        HubChartDisk.Values = snap.DiskHistory;
+
+        var driveRows = new List<HubDriveRowVm>(snap.Drives.Count);
+        foreach (var d in snap.Drives)
+        {
+            double pct = d.UsagePercent;
+            driveRows.Add(new HubDriveRowVm
+            {
+                HeaderText = $"{d.Name} ({d.Label})",
+                PercentText = $"{pct:0}%",
+                DetailText = $"空き {d.FreeGb:0.0} GB / 全 {d.TotalGb:0.0} GB",
+                BarWidth = Math.Clamp(pct / 100.0, 0, 1) * 185.0,
+                BarBrush = pct >= 92 ? BrushRed : (pct >= 80 ? BrushAmber : BrushGreen)
+            });
+        }
+        HubDriveList.ItemsSource = driveRows;
+
+        RenderHubProcesses(snap);
+    }
+
+    private void RenderHubProcesses(SystemSnapshot snap)
+    {
+        var list = _hubProcSortByMemory ? snap.TopMemoryProcesses : snap.TopCpuProcesses;
+        double maxMem = Math.Max(256.0, list.Count > 0 ? list.Max(p => p.MemoryMb) : 256.0);
+        var rows = new List<HubProcRowVm>(list.Count);
+        foreach (var p in list)
+        {
+            double ratio = _hubProcSortByMemory
+                ? Math.Clamp(p.MemoryMb / maxMem, 0, 1)
+                : Math.Clamp(p.CpuPercent / 100.0, 0, 1);
+            rows.Add(new HubProcRowVm
+            {
+                Name = p.Name,
+                CpuText = $"{p.CpuPercent:0.0}%",
+                MemText = p.MemoryMb >= 1024 ? $"{p.MemoryMb / 1024.0:0.00} GB" : $"{p.MemoryMb:0} MB",
+                BarWidth = Math.Max(4, ratio * 285.0),
+                BarBrush = _hubProcSortByMemory ? BrushMem : (p.CpuPercent >= 50 ? BrushAmber : BrushCpu)
+            });
+        }
+        HubProcessList.ItemsSource = rows;
+    }
+
+    private void UpdateHubProcSortButtons()
+    {
+        SetPill(BtnHubProcCpu, !_hubProcSortByMemory);
+        SetPill(BtnHubProcMem, _hubProcSortByMemory);
+    }
+
+    private static Brush TempBrush(double c) => c >= 82 ? BrushRed : (c >= 70 ? BrushAmber : BrushGreen);
+
+    private void BtnHubProcSort_Click(object sender, RoutedEventArgs e)
+    {
+        _hubProcSortByMemory = ReferenceEquals(sender, BtnHubProcMem);
+        UpdateHubProcSortButtons();
+        if (_lastSnapshot != null) RenderHubProcesses(_lastSnapshot);
+    }
+
+    private void BtnHubOpenTaskMgr_Click(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true }); } catch { }
     }
 
     private void Nav_Click(object sender, RoutedEventArgs e)

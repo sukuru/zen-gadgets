@@ -121,7 +121,7 @@ public partial class ZenLaunchView : UserControl
         else if (sortIdx == 2)
             items = items.OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase);
 
-        var vms = items.Select(i => new TileVm { Item = i, Icon = _launch.GetIcon(i.TargetPath) }).ToList();
+        var vms = items.Select(i => new TileVm { Item = i, Icon = _launch.GetIcon(i) }).ToList();
         TilesControl.ItemsSource = vms;
         EmptyState.Visibility = vms.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -289,6 +289,7 @@ public partial class ZenLaunchView : UserControl
         TxtEditorTitle.Text = "新しいショートカットを登録";
         TxtName.Text = "";
         TxtPath.Text = "";
+        TxtIconPath.Text = "";
         TxtArgs.Text = "";
         TxtCategory.Text = _selectedCategory == "すべて" ? "アプリ" : _selectedCategory;
         ChkAdmin.IsChecked = false;
@@ -302,6 +303,7 @@ public partial class ZenLaunchView : UserControl
         TxtEditorTitle.Text = $"「{item.Name}」を編集";
         TxtName.Text = item.Name;
         TxtPath.Text = item.TargetPath;
+        TxtIconPath.Text = item.IconPath;
         TxtArgs.Text = item.Arguments;
         TxtCategory.Text = item.Category;
         ChkAdmin.IsChecked = item.RunAsAdmin;
@@ -343,6 +345,17 @@ public partial class ZenLaunchView : UserControl
         }
     }
 
+    private void BtnBrowseIcon_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "カスタムアイコンを選択",
+            Filter = "アイコン / 画像 / 実行ファイル (*.ico;*.png;*.jpg;*.exe;*.dll)|*.ico;*.png;*.jpg;*.exe;*.dll|すべてのファイル (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() == true)
+            TxtIconPath.Text = dlg.FileName;
+    }
+
     private void BtnSaveItem_Click(object sender, RoutedEventArgs e)
     {
         string path = TxtPath.Text.Trim();
@@ -362,6 +375,7 @@ public partial class ZenLaunchView : UserControl
         var item = existing ?? new LaunchItem();
         item.Name = name;
         item.TargetPath = path;
+        item.IconPath = TxtIconPath.Text.Trim();
         item.Arguments = TxtArgs.Text.Trim();
         item.Category = string.IsNullOrWhiteSpace(TxtCategory.Text) ? "アプリ" : TxtCategory.Text.Trim();
         item.RunAsAdmin = ChkAdmin.IsChecked == true;

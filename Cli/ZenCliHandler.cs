@@ -63,7 +63,7 @@ public static class ZenCliHandler
             return cmd switch
             {
                 "help" or "--help" or "-h" => HandleHelp(json),
-                "version" or "--version" => PrintOk(json, new { version = "1.5.0", product = "Zen Gadgets" }, "Zen Gadgets 1.5.0"),
+                "version" or "--version" => PrintOk(json, new { version = "1.5.1", product = "Zen Gadgets" }, "Zen Gadgets 1.5.1"),
                 "status" => HandleStatus(json),
                 "launch" => HandleLaunch(rest, json),
                 "eject" => HandleEject(rest, json),
@@ -279,12 +279,14 @@ public static class ZenCliHandler
                 string? name = GetOption(rest, "--name");
                 string? category = GetOption(rest, "--category");
                 string? arguments = GetOption(rest, "--args");
+                string? iconPath = GetOption(rest, "--icon");
                 bool admin = HasFlag(rest, "--admin");
 
                 var item = new LaunchItem
                 {
                     Name = string.IsNullOrWhiteSpace(name) ? (Path.GetFileNameWithoutExtension(target) is { Length: > 0 } stem ? stem : target) : name,
                     TargetPath = target,
+                    IconPath = iconPath ?? "",
                     Category = string.IsNullOrWhiteSpace(category) ? "アプリ" : category,
                     Arguments = arguments ?? "",
                     RunAsAdmin = admin
@@ -658,7 +660,7 @@ public static class ZenCliHandler
             string a = args[i];
             if (a.StartsWith("--"))
             {
-                if (a is "--name" or "--category" or "--args" or "--mode" or "--categories" or "--limit" or "--title" or "--minutes" or "--monitor")
+                if (a is "--name" or "--category" or "--args" or "--icon" or "--mode" or "--categories" or "--limit" or "--title" or "--minutes" or "--monitor")
                     i++; // skip option value
                 continue;
             }

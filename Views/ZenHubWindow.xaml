@@ -75,7 +75,7 @@
                         </Border>
                         <TextBlock Text="Zen Gadgets" Foreground="#F8FAFC" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
                         <Border CornerRadius="8" Background="#1838BDF8" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="v1.5" Foreground="#38BDF8" FontSize="10" FontWeight="SemiBold"/>
+                            <TextBlock Text="v1.5.1" Foreground="#38BDF8" FontSize="10" FontWeight="SemiBold"/>
                         </Border>
                     </StackPanel>
 
@@ -448,80 +448,228 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- PAGE: Zen Pulse -->
-                    <ScrollViewer x:Name="PagePulse" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                    <!-- PAGE: Zen Pulse (Full at-a-glance 1-screen dashboard matching Tray Popup detail) -->
+                    <ScrollViewer x:Name="PagePulse" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
                         <StackPanel>
-                            <Grid Margin="0,0,0,12">
+                            <!-- Header -->
+                            <Grid Margin="0,0,0,10">
                                 <StackPanel>
-                                    <TextBlock Text="Zen Pulse — ライブモニター" Foreground="#F8FAFC" FontSize="17" FontWeight="Bold"/>
-                                    <TextBlock x:Name="HubPulseSub" Text="リアルタイム稼働状況" Foreground="#94A3B8" FontSize="11.5" Margin="0,2,0,0"/>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="Zen Pulse" Foreground="#F8FAFC" FontSize="18" FontWeight="Bold"/>
+                                        <Border x:Name="HubHealthBadge" CornerRadius="9" Background="#2234D399" BorderBrush="#6634D399" BorderThickness="1" Padding="8,1.5" Margin="9,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="TxtHubHealth" Text="快適" Foreground="#34D399" FontSize="10.5" FontWeight="SemiBold"/>
+                                        </Border>
+                                        <Border x:Name="HubBatteryBadge" Visibility="Collapsed" CornerRadius="9" Background="#2238BDF8" Padding="7,1.5" Margin="6,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="TxtHubBattery" Text="100%" Foreground="#7DD3FC" FontSize="10.5" FontWeight="SemiBold"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock x:Name="HubPulseSub" Text="リアルタイム稼働状況" Foreground="#94A3B8" FontSize="11" Margin="0,2,0,0"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                    <Button Style="{StaticResource PillToggleButtonStyle}" Content="ミニウィジェット切替" Margin="0,0,8,0" Click="BtnHomeToggleWidget_Click"/>
-                                    <Button Style="{StaticResource PrimaryButtonStyle}" Content="トレイポップアップを開く" Click="BtnOpenFlyout_Click"/>
+                                    <Button Style="{StaticResource PillToggleButtonStyle}" Content="ミニウィジェット切替" Margin="0,0,7,0" Click="BtnHomeToggleWidget_Click"/>
+                                    <Button Style="{StaticResource PrimaryButtonStyle}" Content="トレイポップアップを開く" Padding="12,5" FontSize="11.5" Click="BtnOpenFlyout_Click"/>
                                 </StackPanel>
                             </Grid>
 
-                            <Grid Margin="0,0,0,12">
+                            <!-- Row 1: 4 Detailed Metric Cards (CPU, RAM, GPU, Network) -->
+                            <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
-                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="9"/>
+                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="9"/>
+                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="9"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
 
-                                <Border Grid.Column="0" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="12,10">
+                                <!-- CPU -->
+                                <Border Grid.Column="0" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="11,9">
                                     <StackPanel>
-                                        <TextBlock Text="CPU" Foreground="#38BDF8" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6"/>
-                                        <ctrl:RingGaugeControl x:Name="HubGaugeCpu" Width="74" Height="74" AccentColor="#38BDF8" SubLabel="CPU" Margin="0,0,0,6"/>
-                                        <TextBlock x:Name="HubCpuMeta" Text="—" Foreground="#CBD5E1" FontSize="11" TextAlignment="Center"/>
-                                        <ctrl:SparklineControl x:Name="HubChartCpu" Height="36" LineColor="#38BDF8" Margin="0,6,0,0"/>
+                                        <Grid Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="CPU" Foreground="#38BDF8" FontWeight="SemiBold" FontSize="11.5"/>
+                                                <TextBlock x:Name="HubCpuName" Text="Processor" Foreground="#64748B" FontSize="9.5" TextTrimming="CharacterEllipsis" MaxWidth="115"/>
+                                            </StackPanel>
+                                            <Border x:Name="HubCpuTempPill" HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="6" Background="#1E293B" Padding="5,1.5"
+                                                    ToolTip="HWiNFO64 / Core Temp / Afterburner 共有メモリまたは ACPI 温度センサー対応">
+                                                <TextBlock x:Name="HubCpuTemp" Text="—" Foreground="#94A3B8" FontSize="10" FontWeight="SemiBold"/>
+                                            </Border>
+                                        </Grid>
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <ctrl:RingGaugeControl x:Name="HubGaugeCpu" Width="54" Height="54" AccentColor="#38BDF8" StrokeThickness="5" SubLabel="CPU"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
+                                                <TextBlock x:Name="HubCpuClock" Text="0.00 GHz" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"/>
+                                                <TextBlock x:Name="HubCpuCores" Text="0 スレッド" Foreground="#94A3B8" FontSize="10" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <ctrl:SparklineControl x:Name="HubChartCpu" Height="34" LineColor="#38BDF8"/>
                                     </StackPanel>
                                 </Border>
 
-                                <Border Grid.Column="2" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="12,10">
+                                <!-- Memory -->
+                                <Border Grid.Column="2" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="11,9">
                                     <StackPanel>
-                                        <TextBlock Text="メモリ (RAM)" Foreground="#A78BFA" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6"/>
-                                        <ctrl:RingGaugeControl x:Name="HubGaugeMem" Width="74" Height="74" AccentColor="#A78BFA" SubLabel="RAM" Margin="0,0,0,6"/>
-                                        <TextBlock x:Name="HubMemMeta" Text="—" Foreground="#CBD5E1" FontSize="11" TextAlignment="Center"/>
-                                        <ctrl:SparklineControl x:Name="HubChartMem" Height="36" LineColor="#A78BFA" Margin="0,6,0,0"/>
+                                        <Grid Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="メモリ (RAM)" Foreground="#A78BFA" FontWeight="SemiBold" FontSize="11.5"/>
+                                                <TextBlock x:Name="HubMemTotal" Text="0 GB 実装" Foreground="#64748B" FontSize="9.5"/>
+                                            </StackPanel>
+                                            <Border HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="6" Background="#1E293B" Padding="5,1.5">
+                                                <TextBlock x:Name="HubMemAvail" Text="空き 0G" Foreground="#C4B5FD" FontSize="9.5" FontWeight="SemiBold"/>
+                                            </Border>
+                                        </Grid>
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <ctrl:RingGaugeControl x:Name="HubGaugeMem" Width="54" Height="54" AccentColor="#A78BFA" StrokeThickness="5" SubLabel="RAM"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
+                                                <TextBlock x:Name="HubMemUsed" Text="0 / 0 GB" Foreground="#F1F5F9" FontSize="12" FontWeight="SemiBold"/>
+                                                <TextBlock x:Name="HubMemCommit" Text="コミット 0 GB" Foreground="#94A3B8" FontSize="9.5" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <ctrl:SparklineControl x:Name="HubChartMem" Height="34" LineColor="#A78BFA"/>
                                     </StackPanel>
                                 </Border>
 
-                                <Border Grid.Column="4" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="12,10">
+                                <!-- GPU -->
+                                <Border Grid.Column="4" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="11,9">
                                     <StackPanel>
-                                        <TextBlock Text="GPU" Foreground="#34D399" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6"/>
-                                        <ctrl:RingGaugeControl x:Name="HubGaugeGpu" Width="74" Height="74" AccentColor="#34D399" SubLabel="GPU" Margin="0,0,0,6"/>
-                                        <TextBlock x:Name="HubGpuMeta" Text="—" Foreground="#CBD5E1" FontSize="11" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                        <ctrl:SparklineControl x:Name="HubChartGpu" Height="36" LineColor="#34D399" Margin="0,6,0,0"/>
+                                        <Grid Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="GPU" Foreground="#34D399" FontWeight="SemiBold" FontSize="11.5"/>
+                                                <TextBlock x:Name="HubGpuName" Text="未検出" Foreground="#64748B" FontSize="9.5" TextTrimming="CharacterEllipsis" MaxWidth="112"/>
+                                            </StackPanel>
+                                            <Border HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="6" Background="#1E293B" Padding="5,1.5">
+                                                <TextBlock x:Name="HubGpuTemp" Text="—" Foreground="#34D399" FontSize="10" FontWeight="SemiBold"/>
+                                            </Border>
+                                        </Grid>
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <ctrl:RingGaugeControl x:Name="HubGaugeGpu" Width="54" Height="54" AccentColor="#34D399" StrokeThickness="5" SubLabel="GPU"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
+                                                <TextBlock x:Name="HubGpuVram" Text="VRAM —" Foreground="#F1F5F9" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock x:Name="HubGpuPower" Text="—" Foreground="#94A3B8" FontSize="9.5" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <ctrl:SparklineControl x:Name="HubChartGpu" Height="34" LineColor="#34D399"/>
                                     </StackPanel>
                                 </Border>
 
-                                <Border Grid.Column="6" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="12,10">
+                                <!-- Network -->
+                                <Border Grid.Column="6" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="11,9">
                                     <StackPanel>
-                                        <TextBlock Text="ディスク I/O" Foreground="#FBBF24" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6"/>
-                                        <ctrl:RingGaugeControl x:Name="HubGaugeDisk" Width="74" Height="74" AccentColor="#FBBF24" SubLabel="Disk" Margin="0,0,0,6"/>
-                                        <TextBlock x:Name="HubDiskMeta" Text="—" Foreground="#CBD5E1" FontSize="11" TextAlignment="Center"/>
-                                        <ctrl:SparklineControl x:Name="HubChartDisk" Height="36" LineColor="#FBBF24" Margin="0,6,0,0"/>
+                                        <StackPanel Margin="0,0,0,6">
+                                            <TextBlock Text="ネットワーク" Foreground="#60A5FA" FontWeight="SemiBold" FontSize="11.5"/>
+                                            <TextBlock x:Name="HubNetName" Text="—" Foreground="#64748B" FontSize="9.5" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                        <Grid Margin="0,2,0,8">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="↓ 下り" Foreground="#38BDF8" FontSize="9.5" FontWeight="SemiBold"/>
+                                                <TextBlock x:Name="HubNetDown" Text="0 B/s" Foreground="#F1F5F9" FontSize="12" FontWeight="SemiBold" Margin="0,1,0,0"/>
+                                                <TextBlock x:Name="HubNetSessionDown" Text="計 0 B" Foreground="#64748B" FontSize="9" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="↑ 上り" Foreground="#FB7185" FontSize="9.5" FontWeight="SemiBold"/>
+                                                <TextBlock x:Name="HubNetUp" Text="0 B/s" Foreground="#F1F5F9" FontSize="12" FontWeight="SemiBold" Margin="0,1,0,0"/>
+                                                <TextBlock x:Name="HubNetSessionUp" Text="計 0 B" Foreground="#64748B" FontSize="9" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <ctrl:SparklineControl x:Name="HubChartNet" Height="34" AutoScale="True" MinAutoScaleMax="64"
+                                                               LineColor="#38BDF8" SecondaryLineColor="#FB7185"/>
                                     </StackPanel>
                                 </Border>
                             </Grid>
 
-                            <Border Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="14,10">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="220"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="ネットワーク" Foreground="#60A5FA" FontSize="12" FontWeight="SemiBold"/>
-                                        <TextBlock x:Name="HubNetName" Text="—" Foreground="#64748B" FontSize="10.5" Margin="0,2,0,6"/>
-                                        <TextBlock x:Name="HubNetSpeed" Text="↓ 0 B/s  ↑ 0 B/s" Foreground="#F1F5F9" FontSize="13" FontWeight="SemiBold"/>
+                            <!-- Row 2: Storage & Drives (Left) + Top 5 Processes (Right) -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.15*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="0.85*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Left: Disk I/O + All Drives Capacity -->
+                                <Border Grid.Column="0" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="13,10">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,7">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="ディスク / ストレージ" Foreground="#FBBF24" FontSize="12" FontWeight="SemiBold"/>
+                                                <Border CornerRadius="6" Background="#22FBBF24" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="HubDiskActive" Text="稼働 0%" Foreground="#FBBF24" FontSize="10" FontWeight="SemiBold"/>
+                                                </Border>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <TextBlock Text="読込 " Foreground="#64748B" FontSize="10.5"/>
+                                                <TextBlock x:Name="HubDiskRead" Text="0 B/s" Foreground="#E2E8F0" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,8,0"/>
+                                                <TextBlock Text="書込 " Foreground="#64748B" FontSize="10.5"/>
+                                                <TextBlock x:Name="HubDiskWrite" Text="0 B/s" Foreground="#FCD34D" FontSize="10.5" FontWeight="SemiBold"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <ctrl:SparklineControl x:Name="HubChartDisk" Height="28" LineColor="#FBBF24" Margin="0,0,0,8"/>
+
+                                        <ItemsControl x:Name="HubDriveList">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="#182234" CornerRadius="7" Padding="8,6" Margin="2.5">
+                                                        <StackPanel>
+                                                            <Grid Margin="0,0,0,4">
+                                                                <TextBlock Text="{Binding HeaderText}" Foreground="#E2E8F0" FontSize="10.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock HorizontalAlignment="Right" Text="{Binding PercentText}" Foreground="{Binding BarBrush}" FontSize="10.5" FontWeight="SemiBold"/>
+                                                            </Grid>
+                                                            <Border Height="5" CornerRadius="2.5" Background="#2894A3B8" ClipToBounds="True">
+                                                                <Border HorizontalAlignment="Left" Width="{Binding BarWidth}" CornerRadius="2.5" Background="{Binding BarBrush}"/>
+                                                            </Border>
+                                                            <TextBlock Text="{Binding DetailText}" Foreground="#64748B" FontSize="9.5" Margin="0,3,0,0"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                     </StackPanel>
-                                    <ctrl:SparklineControl x:Name="HubChartNet" Grid.Column="1" Height="48" AutoScale="True" MinAutoScaleMax="64"
-                                                           LineColor="#38BDF8" SecondaryLineColor="#FB7185"/>
-                                </Grid>
-                            </Border>
+                                </Border>
+
+                                <!-- Right: Top 5 Processes -->
+                                <Border Grid.Column="2" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="13,10">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,9">
+                                            <TextBlock Text="高負荷プロセス Top 5" Foreground="#CBD5E1" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <Button x:Name="BtnHubProcCpu" Style="{StaticResource PillToggleButtonStyle}" Content="CPU" Padding="8,2" FontSize="10.5" Margin="0,0,4,0" Click="BtnHubProcSort_Click"/>
+                                                <Button x:Name="BtnHubProcMem" Style="{StaticResource PillToggleButtonStyle}" Content="メモリ" Padding="8,2" FontSize="10.5" Margin="0,0,5,0" Click="BtnHubProcSort_Click"/>
+                                                <Button Style="{StaticResource PillToggleButtonStyle}" Content="タスクMgr ↗" Padding="7,2" FontSize="10.5" Click="BtnHubOpenTaskMgr_Click"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <ItemsControl x:Name="HubProcessList">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="#121B2B" CornerRadius="6" Padding="8,6" Margin="0,0,0,5">
+                                                        <Grid>
+                                                            <Grid.RowDefinitions>
+                                                                <RowDefinition Height="Auto"/>
+                                                                <RowDefinition Height="Auto"/>
+                                                            </Grid.RowDefinitions>
+                                                            <Grid Grid.Row="0" Margin="0,0,0,4">
+                                                                <TextBlock Text="{Binding Name}" Foreground="#F1F5F9" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="150"/>
+                                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                                    <TextBlock Text="{Binding CpuText}" Foreground="#38BDF8" FontSize="11" FontWeight="SemiBold" Margin="0,0,8,0"/>
+                                                                    <TextBlock Text="{Binding MemText}" Foreground="#C4B5FD" FontSize="11"/>
+                                                                </StackPanel>
+                                                            </Grid>
+                                                            <Border Grid.Row="1" Height="4.5" CornerRadius="2.2" Background="#2294A3B8" ClipToBounds="True">
+                                                                <Border HorizontalAlignment="Left" Width="{Binding BarWidth}" CornerRadius="2.2" Background="{Binding BarBrush}"/>
+                                                            </Border>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
                         </StackPanel>
                     </ScrollViewer>
 
@@ -605,7 +753,7 @@
                             <Border Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="16,12">
                                 <Grid>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Zen Gadgets v1.5.0 — 完全ローカル動作 / 外部通信なし / AI CLI 対応" Foreground="#CBD5E1" FontSize="12" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Zen Gadgets v1.5.1 — 完全ローカル動作 / 外部通信なし / AI CLI 対応" Foreground="#CBD5E1" FontSize="12" FontWeight="SemiBold"/>
                                         <TextBlock Text="ウィンドウを閉じるとタスクバー右端のトレイへ格納されます。" Foreground="#64748B" FontSize="11" Margin="0,2,0,0"/>
                                     </StackPanel>
                                     <Button HorizontalAlignment="Right" Style="{StaticResource DangerButtonStyle}" Content="Zen Gadgets を完全終了" Click="BtnExit_Click"/>

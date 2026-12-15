@@ -83,6 +83,18 @@
                     </StackPanel>
                 </Grid>
 
+                <Grid Margin="0,0,0,7">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="74"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="カスタムアイコン" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center"/>
+                    <TextBox x:Name="TxtIconPath" Grid.Column="1" Style="{StaticResource ZenTextBoxStyle}" Height="28"
+                             ToolTip="任意（.ico / .png / .exe を指定するとそのアイコンを表示。空欄で自動取得）"/>
+                    <Button Grid.Column="2" Style="{StaticResource PillToggleButtonStyle}" Content="アイコン..." Margin="6,0,0,0" Height="28" Click="BtnBrowseIcon_Click"/>
+                </Grid>
+
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="74"/>

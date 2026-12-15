@@ -161,7 +161,7 @@
             </Border>
 
             <!-- Main Scrollable Metrics -->
-            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" MaxHeight="640" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" MaxHeight="640" HorizontalScrollBarVisibility="Disabled" Padding="0,0,4,0">
                 <StackPanel>
                     <Grid Margin="0,0,0,9">
                         <Grid.ColumnDefinitions>

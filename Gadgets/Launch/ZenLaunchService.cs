@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Interop;
@@ -17,6 +18,7 @@ public sealed class LaunchItem
     public string TargetPath { get; set; } = "";
     public string Arguments { get; set; } = "";
     public string WorkingDirectory { get; set; } = "";
+    public string IconPath { get; set; } = "";
     public string Category { get; set; } = "アプリ";
     public bool RunAsAdmin { get; set; }
     public int LaunchCount { get; set; }
@@ -44,6 +46,47 @@ public sealed class ZenLaunchService
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr SHGetFileInfoW(string pszPath, uint dwFileAttributes, out SHFILEINFO psfi, uint cbFileInfo, uint uFlags);
 
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint ExtractIconExW(string lpszFile, int nIconIndex, IntPtr[]? phiconLarge, IntPtr[]? phiconSmall, uint nIcons);
+
+    // Pure COM IShellLinkW + IPersistFile for zero-dependency .lnk IconLocation & Target resolution
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+    private class ShellLink { }
+
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+    private interface IShellLinkW
+    {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszFile, int cchMaxPath, IntPtr pfd, uint fFlags);
+        void GetIDList(out IntPtr ppidl);
+        void SetIDList(IntPtr pidl);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszName, int cchMaxName);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszDir, int cchMaxPath);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string pszDir);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszArgs, int cchMaxPath);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string pszArgs);
+        void GetHotkey(out short pwHotkey);
+        void SetHotkey(short wHotkey);
+        void GetShowCmd(out int piShowCmd);
+        void SetShowCmd(int iShowCmd);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszIconPath, int cchIconPath, out int piIcon);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string pszIconPath, int iIcon);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string pszPathRel, uint dwReserved);
+        void Resolve(IntPtr hwnd, uint fFlags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string pszFile);
+    }
+
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("0000010b-0000-0000-C000-000000000046")]
+    private interface IPersistFile
+    {
+        void GetClassID(out Guid pClassID);
+        [PreserveSig] int IsDirty();
+        void Load([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, uint dwMode);
+        void Save([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, [MarshalAs(UnmanagedType.Bool)] bool fRemember);
+        void SaveCompleted([MarshalAs(UnmanagedType.LPWStr)] string pszFileName);
+        void GetCurFile([MarshalAs(UnmanagedType.LPWStr)] out string ppszFileName);
+    }
+
     private readonly string _storePath;
     private readonly Dictionary<string, ImageSource?> _iconCache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -63,7 +106,7 @@ public sealed class ZenLaunchService
         if (idx >= 0) Items[idx] = item;
         else Items.Add(item);
 
-        _iconCache.Remove(item.TargetPath);
+        _iconCache.Clear();
         Save();
         ItemsChanged?.Invoke();
     }
@@ -73,7 +116,6 @@ public sealed class ZenLaunchService
         if (string.IsNullOrWhiteSpace(path)) return null;
         string trimmed = path.Trim();
 
-        // Prevent exact duplicate path registration
         if (Items.Any(i => i.TargetPath.Equals(trimmed, StringComparison.OrdinalIgnoreCase)))
             return null;
 
@@ -101,12 +143,7 @@ public sealed class ZenLaunchService
             category = categoryOverride ?? "アプリ";
         }
 
-        var item = new LaunchItem
-        {
-            Name = name,
-            TargetPath = trimmed,
-            Category = category
-        };
+        var item = new LaunchItem { Name = name, TargetPath = trimmed, Category = category };
         Items.Add(item);
         Save();
         ItemsChanged?.Invoke();
@@ -186,9 +223,7 @@ public sealed class ZenLaunchService
                 if (!string.IsNullOrEmpty(dir)) psi.WorkingDirectory = dir;
             }
 
-            if (asAdmin)
-                psi.Verb = "runas";
-
+            if (asAdmin) psi.Verb = "runas";
             Process.Start(psi);
 
             item.LaunchCount++;
@@ -203,16 +238,183 @@ public sealed class ZenLaunchService
         }
     }
 
-    public ImageSource? GetIcon(string targetPath)
+    public ImageSource? GetIcon(LaunchItem item)
     {
-        if (string.IsNullOrWhiteSpace(targetPath)) return null;
-        if (_iconCache.TryGetValue(targetPath, out var cached))
+        string cacheKey = $"{item.IconPath}|{item.TargetPath}";
+        if (_iconCache.TryGetValue(cacheKey, out var cached))
             return cached;
 
-        ImageSource? result = null;
+        ImageSource? icon = null;
+
+        // Tier 1: Explicit custom IconPath (.ico / .png / .jpg / .exe / .dll)
+        if (!string.IsNullOrWhiteSpace(item.IconPath))
+        {
+            icon = LoadIconFromAnySource(item.IconPath, 0);
+        }
+
+        // Tier 2: Resolve TargetPath (.ico, .lnk, .url, .exe, folder, PATH command)
+        if (icon == null && !string.IsNullOrWhiteSpace(item.TargetPath))
+        {
+            icon = ResolveTargetIcon(item.TargetPath);
+        }
+
+        _iconCache[cacheKey] = icon;
+        return icon;
+    }
+
+    public ImageSource? GetIcon(string targetPath)
+        => GetIcon(new LaunchItem { TargetPath = targetPath });
+
+    private static ImageSource? ResolveTargetIcon(string rawTarget)
+    {
+        string path = Environment.ExpandEnvironmentVariables(rawTarget.Trim().Trim('"'));
+        if (string.IsNullOrEmpty(path)) return null;
+
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+
+        // Direct image / .ico file
+        if (ext is ".ico" or ".png" or ".jpg" or ".jpeg" or ".bmp" or ".webp")
+            return LoadImageOrIcoFile(path);
+
+        // Windows .url shortcut (Steam games, web shortcuts with IconFile=)
+        if (ext == ".url" && File.Exists(path))
+        {
+            var (iconFile, iconIdx) = ParseUrlShortcutIcon(path);
+            if (!string.IsNullOrWhiteSpace(iconFile))
+            {
+                var urlIcon = LoadIconFromAnySource(iconFile, iconIdx);
+                if (urlIcon != null) return urlIcon;
+            }
+        }
+
+        // Windows .lnk shortcut -> inspect IconLocation & Target via IShellLinkW
+        if (ext == ".lnk" && File.Exists(path))
+        {
+            var (iconFile, iconIdx, resolvedTarget) = ParseLnkShortcut(path);
+            if (!string.IsNullOrWhiteSpace(iconFile))
+            {
+                var lnkIcon = LoadIconFromAnySource(iconFile, iconIdx);
+                if (lnkIcon != null) return lnkIcon;
+            }
+            if (!string.IsNullOrWhiteSpace(resolvedTarget))
+            {
+                var tgtIcon = LoadIconFromAnySource(resolvedTarget, 0);
+                if (tgtIcon != null) return tgtIcon;
+            }
+        }
+
+        return LoadIconFromAnySource(path, 0);
+    }
+
+    private static ImageSource? LoadIconFromAnySource(string rawPath, int iconIndex)
+    {
+        string path = Environment.ExpandEnvironmentVariables(rawPath.Trim().Trim('"'));
+        if (string.IsNullOrEmpty(path)) return null;
+
+        // Support "C:\foo\bar.dll,3" syntax
+        int comma = path.LastIndexOf(',');
+        if (comma > 2 && int.TryParse(path[(comma + 1)..].Trim(), out int parsedIdx))
+        {
+            path = path[..comma].Trim().Trim('"');
+            iconIndex = parsedIdx;
+        }
+
+        // Resolve bare command names like notepad.exe / calc.exe / wt.exe
+        if (!File.Exists(path) && !Directory.Exists(path) && !path.Contains('\\') && !path.Contains('/'))
+        {
+            string? resolved = FindExecutableInPath(path);
+            if (!string.IsNullOrEmpty(resolved))
+                path = resolved;
+        }
+
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+
+        // 1. Direct .ico / .png / .jpg / .bmp via WPF native decoder (handles modern PNG-compressed .ico frames cleanly!)
+        if (File.Exists(path) && ext is ".ico" or ".png" or ".jpg" or ".jpeg" or ".bmp" or ".webp")
+        {
+            var img = LoadImageOrIcoFile(path);
+            if (img != null) return img;
+        }
+
+        // 2. Native ExtractIconExW for .exe / .dll / .ico (clean large icon without shortcut arrow)
+        if (File.Exists(path) && ext is ".exe" or ".dll" or ".ico" or ".icl" or ".cpl")
+        {
+            var extracted = ExtractIconNative(path, iconIndex);
+            if (extracted != null) return extracted;
+        }
+
+        // 3. Fallback to SHGetFileInfoW (handles folders, associated document icons, URLs, etc.)
+        return ExtractViaShGetFileInfo(path);
+    }
+
+    private static ImageSource? LoadImageOrIcoFile(string filePath)
+    {
+        if (!File.Exists(filePath)) return null;
         try
         {
-            string path = Environment.ExpandEnvironmentVariables(targetPath.Trim());
+            string ext = Path.GetExtension(filePath).ToLowerInvariant();
+            using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+
+            if (ext == ".ico")
+            {
+                var decoder = new IconBitmapDecoder(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                var best = decoder.Frames
+                    .OrderByDescending(f => f.PixelWidth)
+                    .FirstOrDefault(f => f.PixelWidth <= 64)
+                    ?? decoder.Frames.OrderByDescending(f => f.PixelWidth).FirstOrDefault();
+
+                if (best != null)
+                {
+                    // Copy to WriteableBitmap/Frozen frame decoupled from stream
+                    var frozen = BitmapFrame.Create(best);
+                    frozen.Freeze();
+                    return frozen;
+                }
+            }
+            else
+            {
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.DecodePixelWidth = 64;
+                bmp.StreamSource = fs;
+                bmp.EndInit();
+                bmp.Freeze();
+                return bmp;
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private static ImageSource? ExtractIconNative(string filePath, int iconIndex)
+    {
+        try
+        {
+            var large = new IntPtr[1];
+            uint count = ExtractIconExW(filePath, iconIndex, large, null, 1);
+            if (count > 0 && large[0] != IntPtr.Zero)
+            {
+                try
+                {
+                    var bmp = Imaging.CreateBitmapSourceFromHIcon(large[0], Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                    bmp.Freeze();
+                    return bmp;
+                }
+                finally
+                {
+                    Win32Native.DestroyIcon(large[0]);
+                }
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private static ImageSource? ExtractViaShGetFileInfo(string path)
+    {
+        try
+        {
             bool isUrl = path.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
                          || path.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
@@ -225,23 +427,13 @@ public sealed class ZenLaunchService
                 queryPath = "dummy.url";
                 flags |= SHGFI_USEFILEATTRIBUTES;
             }
-            else if (!File.Exists(path) && !Directory.Exists(path))
-            {
-                if (!path.Contains('\\') && !path.Contains('/'))
-                {
-                    // Resolve well-known executables in System32 / PATH (e.g., notepad.exe, wt.exe)
-                    string sysCandidate = Path.Combine(Environment.SystemDirectory, path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? path : path + ".exe");
-                    if (File.Exists(sysCandidate)) queryPath = sysCandidate;
-                    else flags |= SHGFI_USEFILEATTRIBUTES;
-                }
-                else
-                {
-                    flags |= SHGFI_USEFILEATTRIBUTES;
-                }
-            }
             else if (Directory.Exists(path))
             {
                 attrs = FILE_ATTRIBUTE_DIRECTORY;
+            }
+            else if (!File.Exists(path))
+            {
+                flags |= SHGFI_USEFILEATTRIBUTES;
             }
 
             if (SHGetFileInfoW(queryPath, attrs, out var shfi, (uint)Marshal.SizeOf<SHFILEINFO>(), flags) != IntPtr.Zero && shfi.hIcon != IntPtr.Zero)
@@ -250,7 +442,7 @@ public sealed class ZenLaunchService
                 {
                     var bmp = Imaging.CreateBitmapSourceFromHIcon(shfi.hIcon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
                     bmp.Freeze();
-                    result = bmp;
+                    return bmp;
                 }
                 finally
                 {
@@ -259,13 +451,81 @@ public sealed class ZenLaunchService
             }
         }
         catch { }
+        return null;
+    }
 
-        _iconCache[targetPath] = result;
-        return result;
+    private static (string IconPath, int IconIndex, string ResolvedTarget) ParseLnkShortcut(string lnkPath)
+    {
+        try
+        {
+            var link = (IShellLinkW)new ShellLink();
+            try
+            {
+                ((IPersistFile)link).Load(lnkPath, 0);
+                var iconSb = new StringBuilder(520);
+                link.GetIconLocation(iconSb, iconSb.Capacity, out int iconIdx);
+                var targetSb = new StringBuilder(520);
+                link.GetPath(targetSb, targetSb.Capacity, IntPtr.Zero, 0);
+                return (iconSb.ToString().Trim(), iconIdx, targetSb.ToString().Trim());
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(link);
+            }
+        }
+        catch
+        {
+            return ("", 0, "");
+        }
+    }
+
+    private static (string IconFile, int IconIndex) ParseUrlShortcutIcon(string urlFilePath)
+    {
+        string iconFile = "";
+        int iconIndex = 0;
+        try
+        {
+            foreach (string raw in File.ReadLines(urlFilePath))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith("IconFile=", StringComparison.OrdinalIgnoreCase))
+                    iconFile = line["IconFile=".Length..].Trim();
+                else if (line.StartsWith("IconIndex=", StringComparison.OrdinalIgnoreCase))
+                    int.TryParse(line["IconIndex=".Length..].Trim(), out iconIndex);
+            }
+        }
+        catch { }
+        return (iconFile, iconIndex);
+    }
+
+    private static string? FindExecutableInPath(string fileName)
+    {
+        string exeName = Path.HasExtension(fileName) ? fileName : fileName + ".exe";
+        string sys32 = Path.Combine(Environment.SystemDirectory, exeName);
+        if (File.Exists(sys32)) return sys32;
+
+        string winDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), exeName);
+        if (File.Exists(winDir)) return winDir;
+
+        string? pathEnv = Environment.GetEnvironmentVariable("PATH");
+        if (!string.IsNullOrEmpty(pathEnv))
+        {
+            foreach (string dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                try
+                {
+                    string candidate = Path.Combine(dir.Trim(), exeName);
+                    if (File.Exists(candidate)) return candidate;
+                }
+                catch { }
+            }
+        }
+        return null;
     }
 
     public void Reload()
     {
+        _iconCache.Clear();
         Load();
         ItemsChanged?.Invoke();
     }
