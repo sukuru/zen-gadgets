@@ -21,12 +21,17 @@ public enum GadgetPresentationMode
 
 public sealed class ZenSettings
 {
+    public static readonly string[] DefaultGadgetKeys =
+        { "pulse", "launch", "tidy", "eject", "clean", "awake", "clip", "screen" };
+
     // Suite & Launch options
     public GadgetPresentationMode PresentationMode { get; set; } = GadgetPresentationMode.UnifiedHub;
     public bool AutoStart { get; set; } = false;
+    public List<string> GadgetOrder { get; set; } = new(DefaultGadgetKeys);
     public Dictionary<string, bool> EnabledGadgets { get; set; } = new(StringComparer.OrdinalIgnoreCase)
     {
         ["pulse"] = true,
+        ["launch"] = true,
         ["tidy"] = true,
         ["eject"] = true,
         ["clean"] = true,
@@ -34,6 +39,33 @@ public sealed class ZenSettings
         ["clip"] = true,
         ["screen"] = true
     };
+
+    public List<string> GetNormalizedGadgetOrder()
+    {
+        var result = new List<string>();
+        foreach (string k in GadgetOrder)
+        {
+            string norm = k.Trim().ToLowerInvariant();
+            if (DefaultGadgetKeys.Contains(norm) && !result.Contains(norm))
+                result.Add(norm);
+        }
+        foreach (string k in DefaultGadgetKeys)
+        {
+            if (!result.Contains(k))
+                result.Add(k);
+        }
+        return result;
+    }
+
+    public void MoveGadgetOrder(string key, int delta)
+    {
+        var list = GetNormalizedGadgetOrder();
+        int idx = list.IndexOf(key.ToLowerInvariant());
+        int next = idx + delta;
+        if (idx < 0 || next < 0 || next >= list.Count) return;
+        (list[idx], list[next]) = (list[next], list[idx]);
+        GadgetOrder = list;
+    }
 
     public bool IsGadgetEnabled(string key)
         => !EnabledGadgets.TryGetValue(key, out bool enabled) || enabled;

@@ -75,7 +75,7 @@
                         </Border>
                         <TextBlock Text="Zen Gadgets" Foreground="#F8FAFC" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
                         <Border CornerRadius="8" Background="#1838BDF8" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="v1.3" Foreground="#38BDF8" FontSize="10" FontWeight="SemiBold"/>
+                            <TextBlock Text="v1.4" Foreground="#38BDF8" FontSize="10" FontWeight="SemiBold"/>
                         </Border>
                     </StackPanel>
 
@@ -120,64 +120,74 @@
                                     </StackPanel>
                                 </Button>
 
-                                <Button x:Name="NavPulse" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Pulse">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5"
-                                              Data="M 1,7 H 4 L 6,2 L 8.5,12 L 10.5,7 H 13"/>
-                                        <TextBlock Text="Zen Pulse" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
+                                <StackPanel x:Name="SidebarGadgetsPanel">
+                                    <Button x:Name="NavPulse" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Pulse">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5"
+                                                  Data="M 1,7 H 4 L 6,2 L 8.5,12 L 10.5,7 H 13"/>
+                                            <TextBlock Text="Zen Pulse" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
 
-                                <Button x:Name="NavTidy" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Tidy">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
-                                              Data="M 1,3 H 5.5 L 7,5 H 13 V 12 H 1 Z"/>
-                                        <TextBlock Text="Zen Tidy" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <Button x:Name="NavEject" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Eject">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
-                                              Data="M 7,2 L 12,8 H 2 Z M 2,11 H 12"/>
-                                        <TextBlock Text="Zen Eject" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <Button x:Name="NavClean" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Clean">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
-                                              Data="M 3,4 H 11 M 5,4 V 2 H 9 V 4 M 4,4 L 4.5,12 H 9.5 L 10,4"/>
-                                        <TextBlock Text="Zen Clean" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <Button x:Name="NavAwake" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Awake">
-                                    <Grid Width="154">
+                                    <Button x:Name="NavLaunch" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Launch">
                                         <StackPanel Orientation="Horizontal">
                                             <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
-                                                  Data="M 7,2 A 5,5 0 1 0 12,7 M 7,4 V 7 L 9,8.5"/>
-                                            <TextBlock Text="Zen Awake" VerticalAlignment="Center"/>
+                                                  Data="M 2,2 H 6 V 6 H 2 Z M 8,2 H 12 V 6 H 8 Z M 2,8 H 6 V 12 H 2 Z M 8,8 H 12 V 12 H 8 Z"/>
+                                            <TextBlock Text="Zen Launch" VerticalAlignment="Center"/>
                                         </StackPanel>
-                                        <Ellipse x:Name="SideAwakeDot" Width="7" Height="7" Fill="#34D399" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                    </Grid>
-                                </Button>
+                                    </Button>
 
-                                <Button x:Name="NavClip" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Clip">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
-                                              Data="M 4,2 H 10 V 4 H 4 Z M 2.5,3.5 H 4 M 10,3.5 H 11.5 V 12.5 H 2.5 Z"/>
-                                        <TextBlock Text="Zen Clip" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
+                                    <Button x:Name="NavTidy" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Tidy">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                                                  Data="M 1,3 H 5.5 L 7,5 H 13 V 12 H 1 Z"/>
+                                            <TextBlock Text="Zen Tidy" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
 
-                                <Button x:Name="NavScreen" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Screen">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
-                                              Data="M 1.5,2.5 H 12.5 V 9.5 H 1.5 Z M 4.5,12 H 9.5 M 7,9.5 V 12"/>
-                                        <TextBlock Text="Zen Screen" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
+                                    <Button x:Name="NavEject" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Eject">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                                                  Data="M 7,2 L 12,8 H 2 Z M 2,11 H 12"/>
+                                            <TextBlock Text="Zen Eject" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button x:Name="NavClean" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Clean">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                                                  Data="M 3,4 H 11 M 5,4 V 2 H 9 V 4 M 4,4 L 4.5,12 H 9.5 L 10,4"/>
+                                            <TextBlock Text="Zen Clean" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button x:Name="NavAwake" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Awake">
+                                        <Grid Width="154">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                                                      Data="M 7,2 A 5,5 0 1 0 12,7 M 7,4 V 7 L 9,8.5"/>
+                                                <TextBlock Text="Zen Awake" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                            <Ellipse x:Name="SideAwakeDot" Width="7" Height="7" Fill="#34D399" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+
+                                    <Button x:Name="NavClip" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Clip">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                                                  Data="M 4,2 H 10 V 4 H 4 Z M 2.5,3.5 H 4 M 10,3.5 H 11.5 V 12.5 H 2.5 Z"/>
+                                            <TextBlock Text="Zen Clip" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button x:Name="NavScreen" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Screen">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                                                  Data="M 1.5,2.5 H 12.5 V 9.5 H 1.5 Z M 4.5,12 H 9.5 M 7,9.5 V 12"/>
+                                            <TextBlock Text="Zen Screen" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
 
                                 <Rectangle Height="1" Fill="#1E293B" Margin="4,8,4,8"/>
 
@@ -269,7 +279,28 @@
                                     </StackPanel>
                                 </Border>
 
-                                <!-- 2. Zen Tidy -->
+                                <!-- 2. Zen Launch -->
+                                <Border x:Name="CardHomeLaunch" Style="{StaticResource HomeCardBorder}">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <Border Width="30" Height="30" CornerRadius="8" Background="#1A38BDF8" Margin="0,0,9,0">
+                                                <Path Width="14" Height="14" Stretch="Uniform" Stroke="#38BDF8" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Data="M 2,2 H 6 V 6 H 2 Z M 8,2 H 12 V 6 H 8 Z M 2,8 H 6 V 12 H 2 Z M 8,8 H 12 V 12 H 8 Z"/>
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Zen Launch" Foreground="#F8FAFC" FontSize="14" FontWeight="Bold"/>
+                                                <TextBlock Text="お気に入りアプリランチャー" Foreground="#94A3B8" FontSize="10.5"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <TextBlock Text="D&amp;D登録・タイル並び替え・トレイ直起動・AI向けCLI起動に対応。" Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="開く" Padding="12,4" FontSize="11.5" Margin="0,0,6,0" Tag="Launch" Click="Nav_Click"/>
+                                            <Button Style="{StaticResource PillToggleButtonStyle}" Content="別ウィンドウ" FontSize="11" Tag="launch" Click="BtnOpenStandalone_Click"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- 3. Zen Tidy -->
                                 <Border x:Name="CardHomeTidy" Style="{StaticResource HomeCardBorder}">
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -495,6 +526,7 @@
                     </ScrollViewer>
 
                     <!-- Lazy-mounted Gadget Pages -->
+                    <ContentControl x:Name="PageLaunch" Visibility="Collapsed"/>
                     <ContentControl x:Name="PageTidy" Visibility="Collapsed"/>
                     <ContentControl x:Name="PageEject" Visibility="Collapsed"/>
                     <ContentControl x:Name="PageClean" Visibility="Collapsed"/>
@@ -507,122 +539,13 @@
                         <StackPanel MaxWidth="700" HorizontalAlignment="Left">
                             <TextBlock Text="設定・ガジェット管理" Foreground="#F8FAFC" FontSize="17" FontWeight="Bold" Margin="0,0,0,12"/>
 
-                            <!-- Per-Gadget ON/OFF Manager -->
+                            <!-- Per-Gadget ON/OFF & Order Manager -->
                             <Border Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="16,13" Margin="0,0,0,10">
                                 <StackPanel>
-                                    <TextBlock Text="ガジェットの ON / OFF 管理" Foreground="#38BDF8" FontSize="12.5" FontWeight="SemiBold"/>
-                                    <TextBlock Text="使わないガジェットを OFF にすると一覧・トレイから非表示になり、常駐系は裏の監視も停止してさらに軽量になります。"
+                                    <TextBlock Text="ガジェットの ON / OFF &amp; 並び順管理" Foreground="#38BDF8" FontSize="12.5" FontWeight="SemiBold"/>
+                                    <TextBlock Text="↑ / ↓ でサイドバー・ホーム・トレイの順番を自由に変更できます。OFF にした常駐ガジェットは裏の監視も停止します。"
                                                Foreground="#64748B" FontSize="11" Margin="0,2,0,10"/>
-
-                                    <!-- Row: Pulse -->
-                                    <Grid Margin="0,0,0,8">
-                                        <StackPanel VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="Zen Pulse" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"/>
-                                                <Border CornerRadius="5" Background="#2038BDF8" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="常駐" Foreground="#38BDF8" FontSize="9.5" FontWeight="SemiBold"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <TextBlock Text="PC ステータス常駐モニター・ミニウィジェット・動的トレイアイコン" Foreground="#94A3B8" FontSize="10.5"/>
-                                        </StackPanel>
-                                        <CheckBox x:Name="TglPulse" Style="{StaticResource ZenToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Tag="pulse" Click="TglGadget_Click"/>
-                                    </Grid>
-
-                                    <Rectangle Height="1" Fill="#1E293B" Margin="0,0,0,8"/>
-
-                                    <!-- Row: Tidy -->
-                                    <Grid Margin="0,0,0,8">
-                                        <StackPanel VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="Zen Tidy" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"/>
-                                                <Border CornerRadius="5" Background="#1F94A3B8" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="オンデマンド" Foreground="#94A3B8" FontSize="9.5"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <TextBlock Text="ファイル自動仕分け・SHA-256 重複検出・大容量掃除・Undo 復元" Foreground="#94A3B8" FontSize="10.5"/>
-                                        </StackPanel>
-                                        <CheckBox x:Name="TglTidy" Style="{StaticResource ZenToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Tag="tidy" Click="TglGadget_Click"/>
-                                    </Grid>
-
-                                    <Rectangle Height="1" Fill="#1E293B" Margin="0,0,0,8"/>
-
-                                    <!-- Row: Eject -->
-                                    <Grid Margin="0,0,0,8">
-                                        <StackPanel VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="Zen Eject" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"/>
-                                                <Border CornerRadius="5" Background="#1F94A3B8" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="オンデマンド" Foreground="#94A3B8" FontSize="9.5"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <TextBlock Text="USB / 外付けドライブの安全な取り外し・使用中アプリ特定＆終了" Foreground="#94A3B8" FontSize="10.5"/>
-                                        </StackPanel>
-                                        <CheckBox x:Name="TglEject" Style="{StaticResource ZenToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Tag="eject" Click="TglGadget_Click"/>
-                                    </Grid>
-
-                                    <Rectangle Height="1" Fill="#1E293B" Margin="0,0,0,8"/>
-
-                                    <!-- Row: Clean -->
-                                    <Grid Margin="0,0,0,8">
-                                        <StackPanel VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="Zen Clean" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"/>
-                                                <Border CornerRadius="5" Background="#1F94A3B8" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="オンデマンド" Foreground="#94A3B8" FontSize="9.5"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <TextBlock Text="%TEMP%・ゴミ箱・クラッシュダンプ・キャッシュの安全ワンクリック掃除" Foreground="#94A3B8" FontSize="10.5"/>
-                                        </StackPanel>
-                                        <CheckBox x:Name="TglClean" Style="{StaticResource ZenToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Tag="clean" Click="TglGadget_Click"/>
-                                    </Grid>
-
-                                    <Rectangle Height="1" Fill="#1E293B" Margin="0,0,0,8"/>
-
-                                    <!-- Row: Awake -->
-                                    <Grid Margin="0,0,0,8">
-                                        <StackPanel VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="Zen Awake" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"/>
-                                                <Border CornerRadius="5" Background="#2034D399" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="待機負荷ゼロ" Foreground="#34D399" FontSize="9.5" FontWeight="SemiBold"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <TextBlock Text="スリープ・画面消灯防止タイマー（OFF 時は電源設定を即復元）" Foreground="#94A3B8" FontSize="10.5"/>
-                                        </StackPanel>
-                                        <CheckBox x:Name="TglAwake" Style="{StaticResource ZenToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Tag="awake" Click="TglGadget_Click"/>
-                                    </Grid>
-
-                                    <Rectangle Height="1" Fill="#1E293B" Margin="0,0,0,8"/>
-
-                                    <!-- Row: Clip -->
-                                    <Grid Margin="0,0,0,8">
-                                        <StackPanel VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="Zen Clip" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"/>
-                                                <Border CornerRadius="5" Background="#20FB7185" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="イベント常駐" Foreground="#FB7185" FontSize="9.5" FontWeight="SemiBold"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <TextBlock Text="クリップボード履歴の自動記録（OS イベント駆動・待機 CPU 0%）＆定型文" Foreground="#94A3B8" FontSize="10.5"/>
-                                        </StackPanel>
-                                        <CheckBox x:Name="TglClip" Style="{StaticResource ZenToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Tag="clip" Click="TglGadget_Click"/>
-                                    </Grid>
-
-                                    <Rectangle Height="1" Fill="#1E293B" Margin="0,0,0,8"/>
-
-                                    <!-- Row: Screen -->
-                                    <Grid>
-                                        <StackPanel VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="Zen Screen" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"/>
-                                                <Border CornerRadius="5" Background="#2038BDF8" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="DP 対策" Foreground="#38BDF8" FontSize="9.5" FontWeight="SemiBold"/>
-                                                </Border>
-                                            </StackPanel>
-                                            <TextBlock Text="DP Hot-Plug 対策の疑似画面オフ（DDC/CI 輝度0%＋ウィンドウ配置復元）" Foreground="#94A3B8" FontSize="10.5"/>
-                                        </StackPanel>
-                                        <CheckBox x:Name="TglScreen" Style="{StaticResource ZenToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Tag="screen" Click="TglGadget_Click"/>
-                                    </Grid>
+                                    <StackPanel x:Name="GadgetManagerRows"/>
                                 </StackPanel>
                             </Border>
 
@@ -633,7 +556,7 @@
                                         <Button x:Name="BtnSetModeHub" Style="{StaticResource PillToggleButtonStyle}" Content="一体型ハブ（おすすめ）" Margin="0,0,8,0" Tag="0" Click="BtnPresMode_Click"/>
                                         <Button x:Name="BtnSetModeStandalone" Style="{StaticResource PillToggleButtonStyle}" Content="各ガジェットを独立ウィンドウで開く" Tag="1" Click="BtnPresMode_Click"/>
                                     </StackPanel>
-                                    <TextBlock Text="CLI引数: --hub / --minimized / --blackout / --gadget=pulse | tidy | eject | clean | awake | clip | screen"
+                                    <TextBlock Text="GUI引数: --hub / --minimized / --blackout / --gadget=pulse|launch|tidy|eject|clean|awake|clip|screen  |  AI用CLI: ZenGadgets.exe help --json"
                                                Foreground="#64748B" FontSize="11" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
@@ -682,7 +605,7 @@
                             <Border Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="16,12">
                                 <Grid>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Zen Gadgets v1.3.0 — 完全ローカル動作 / 外部通信なし" Foreground="#CBD5E1" FontSize="12" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Zen Gadgets v1.4.0 — 完全ローカル動作 / 外部通信なし / AI CLI 対応" Foreground="#CBD5E1" FontSize="12" FontWeight="SemiBold"/>
                                         <TextBlock Text="ウィンドウを閉じるとタスクバー右端のトレイへ格納されます。" Foreground="#64748B" FontSize="11" Margin="0,2,0,0"/>
                                     </StackPanel>
                                     <Button HorizontalAlignment="Right" Style="{StaticResource DangerButtonStyle}" Content="Zen Gadgets を完全終了" Click="BtnExit_Click"/>

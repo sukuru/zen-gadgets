@@ -1,9 +1,9 @@
 ==================================================
-  Zen Gadgets v1.3.0  —  はじめに（かんたんガイド）
+  Zen Gadgets v1.4.0  —  はじめに（かんたんガイド）
 ==================================================
 
 Zen Gadgets は、Windows 10 / 11 (64bit) 向けの
-軽量・常駐型ユーティリティ集（全 7 ガジェット収録）です。
+軽量・常駐型ユーティリティ集（全 8 ガジェット収録）です。
 
 ■ 収録ガジェット
   1. Zen Pulse（PC ステータス常駐モニター）
@@ -11,7 +11,11 @@ Zen Gadgets は、Windows 10 / 11 (64bit) 向けの
      ネットワーク速度をリアルタイムでわかりやすく表示。
      動的トレイアイコン＋ミニウィジェット（カード / スリムバー）対応。
 
-  2. Zen Tidy（ファイル自動整理 & 重複掃除）
+  2. Zen Launch（お気に入りアプリランチャー）
+     .exe・ショートカット・フォルダ・URL をドラッグ＆ドロップで登録。
+     タイル並び替え・トレイサブメニュー直起動・AI 向け CLI 操作に対応。
+
+  3. Zen Tidy（ファイル自動整理 & 重複掃除）
      自動仕分け（種別 / 日付 / カスタムルール）、SHA-256 重複検出、
      大容量・古いファイルの整理。事前プレビュー＋「履歴 / Undo」復元対応。
 
@@ -63,6 +67,7 @@ Zen Gadgets は、Windows 10 / 11 (64bit) 向けの
     ZenGadgets.exe --minimized      （トレイ常駐のみで静かに起動）
     ZenGadgets.exe --hub            （Zen ハブを開く）
     ZenGadgets.exe --gadget=pulse   （Zen Pulse を開く）
+    ZenGadgets.exe --gadget=launch  （Zen Launch を開く）
     ZenGadgets.exe --gadget=tidy    （Zen Tidy を開く）
     ZenGadgets.exe --gadget=eject   （Zen Eject を開く）
     ZenGadgets.exe --gadget=clean   （Zen Clean を開く）

@@ -201,6 +201,12 @@ public sealed class ZenClipService : IDisposable
         }
     }
 
+    public void Reload()
+    {
+        Load();
+        ItemsChanged?.Invoke();
+    }
+
     private void Load()
     {
         try

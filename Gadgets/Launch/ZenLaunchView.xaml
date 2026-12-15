@@ -1,0 +1,186 @@
+<UserControl x:Class="ZenGadgets.Gadgets.Launch.ZenLaunchView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent"
+             AllowDrop="True"
+             DragEnter="UserControl_DragEnter"
+             DragLeave="UserControl_DragLeave"
+             Drop="UserControl_Drop">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="Zen Launch — お気に入りアプリランチャー" Foreground="#F8FAFC" FontSize="17" FontWeight="Bold"/>
+                <TextBlock Text=".exe・ショートカット (.lnk)・フォルダをここへドラッグ＆ドロップするだけで即登録。トレイメニューからも 1 クリック起動できます。"
+                           Foreground="#94A3B8" FontSize="11.5" Margin="0,2,0,0"/>
+            </StackPanel>
+            <Button HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource PrimaryButtonStyle}"
+                    Content="＋ アプリ / URL を追加" Click="BtnToggleEditor_Click"/>
+        </Grid>
+
+        <!-- Search, Sort & Category Filter Bar -->
+        <Grid Grid.Row="1" Margin="0,0,0,9">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="200"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="TxtSearch" Style="{StaticResource ZenTextBoxStyle}" Height="30"
+                     ToolTip="アプリ名・カテゴリで絞り込み" TextChanged="TxtSearch_TextChanged"/>
+            <ComboBox x:Name="CmbSort" Grid.Column="1" Style="{StaticResource ZenComboBoxStyle}" Width="122" Height="30"
+                      Margin="8,0,0,0" SelectedIndex="0" SelectionChanged="CmbSort_SelectionChanged"
+                      ToolTip="カスタム順のときはタイルをドラッグ＆ドロップで並び替えできます">
+                <ComboBoxItem Content="カスタム順"/>
+                <ComboBoxItem Content="よく使う順"/>
+                <ComboBoxItem Content="名前順"/>
+            </ComboBox>
+            <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="10,0,0,0" VerticalAlignment="Center">
+                <StackPanel x:Name="CategoryFilterPanel" Orientation="Horizontal"/>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- Collapsible Add / Edit Drawer -->
+        <Border x:Name="EditorDrawer" Grid.Row="2" Visibility="Collapsed" Background="#131D30" BorderBrush="#4838BDF8"
+                BorderThickness="1" CornerRadius="11" Padding="13,11" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock x:Name="TxtEditorTitle" Text="新しいショートカットを登録" Foreground="#38BDF8" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,8"/>
+
+                <Grid Margin="0,0,0,7">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="74"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="64"/>
+                        <ColumnDefinition Width="150"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="表示名" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center"/>
+                    <TextBox x:Name="TxtName" Grid.Column="1" Style="{StaticResource ZenTextBoxStyle}" Height="28"/>
+                    <TextBlock Grid.Column="3" Text="カテゴリ" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center"/>
+                    <TextBox x:Name="TxtCategory" Grid.Column="4" Style="{StaticResource ZenTextBoxStyle}" Height="28" Text="アプリ"/>
+                </Grid>
+
+                <Grid Margin="0,0,0,7">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="74"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="起動先" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center"/>
+                    <TextBox x:Name="TxtPath" Grid.Column="1" Style="{StaticResource ZenTextBoxStyle}" Height="28"
+                             ToolTip="EXE・ショートカット・フォルダ・https:// URL を入力"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
+                        <Button Style="{StaticResource PillToggleButtonStyle}" Content="ファイル..." Margin="0,0,4,0" Height="28" Click="BtnBrowseFile_Click"/>
+                        <Button Style="{StaticResource PillToggleButtonStyle}" Content="フォルダ..." Height="28" Click="BtnBrowseFolder_Click"/>
+                    </StackPanel>
+                </Grid>
+
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="74"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="起動引数" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center"/>
+                    <TextBox x:Name="TxtArgs" Grid.Column="1" Style="{StaticResource ZenTextBoxStyle}" Height="28" ToolTip="任意（コマンドライン引数）"/>
+                    <CheckBox x:Name="ChkAdmin" Grid.Column="2" Style="{StaticResource ZenCheckBoxStyle}" Content="管理者として実行" Margin="12,0,0,0"/>
+                </Grid>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Style="{StaticResource PillToggleButtonStyle}" Content="キャンセル" Margin="0,0,6,0" Click="BtnCancelEditor_Click"/>
+                    <Button Style="{StaticResource PrimaryButtonStyle}" Content="保存する" Click="BtnSaveItem_Click"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Tile Grid with Drop Highlight -->
+        <Border x:Name="DropFrame" Grid.Row="3" Background="#0C1322" BorderBrush="#2694A3B8" BorderThickness="1.5" CornerRadius="12" Padding="10">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border x:Name="EmptyState" Visibility="Collapsed" Padding="20,36">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="登録されたアイテムがありません" Foreground="#CBD5E1" FontSize="13.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            <TextBlock Text="デスクトップから .exe やショートカットをドラッグ＆ドロップするか、「＋ アプリ / URL を追加」から登録してください。"
+                                       Foreground="#64748B" FontSize="11.5" Margin="0,5,0,0" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+
+                    <ItemsControl x:Name="TilesControl">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Width="222" Margin="0,0,9,9" CornerRadius="11"
+                                        Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                                        Padding="11,10" Cursor="Hand" AllowDrop="True"
+                                        PreviewMouseLeftButtonDown="Tile_PreviewMouseLeftButtonDown"
+                                        MouseMove="Tile_MouseMove"
+                                        MouseLeftButtonUp="Tile_MouseLeftButtonUp"
+                                        MouseRightButtonUp="Tile_MouseRightButtonUp"
+                                        Drop="Tile_Drop"
+                                        ToolTip="{Binding TooltipText}">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Style.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter Property="Background" Value="#1B2840"/>
+                                                    <Setter Property="BorderBrush" Value="#5538BDF8"/>
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- Extracted App Icon -->
+                                        <Border Grid.Column="0" Width="38" Height="38" CornerRadius="9" Background="#101829"
+                                                BorderBrush="#2494A3B8" BorderThickness="1" Margin="0,0,10,0" VerticalAlignment="Center">
+                                            <Grid>
+                                                <Image Source="{Binding Icon}" Width="26" Height="26" Stretch="Uniform"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding FallbackInitial}" Visibility="{Binding FallbackVisibility}"
+                                                           Foreground="#38BDF8" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+
+                                        <!-- Name & Meta -->
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                                <Border CornerRadius="4" Background="#1D2B42" Padding="5,1" Margin="0,0,6,0">
+                                                    <TextBlock Text="{Binding Category}" Foreground="#7DD3FC" FontSize="9.5"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding CountText}" Foreground="#64748B" FontSize="9.5" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Status Strip -->
+        <Border Grid.Row="4" Background="#121B2B" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                CornerRadius="8" Padding="10,6" Margin="0,8,0,0">
+            <TextBlock x:Name="TxtStatus" Text="クリックで起動 · タイル同士のドラッグで並び替え · 外部ファイルのドロップで追加 · 右クリックで編集" Foreground="#94A3B8" FontSize="11"/>
+        </Border>
+    </Grid>
+</UserControl>

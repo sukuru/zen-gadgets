@@ -1,13 +1,17 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using ZenGadgets.FileTidy;
 using ZenGadgets.Gadgets.Awake;
 using ZenGadgets.Gadgets.Clean;
 using ZenGadgets.Gadgets.Clip;
 using ZenGadgets.Gadgets.Eject;
+using ZenGadgets.Gadgets.Launch;
 using ZenGadgets.Gadgets.Screen;
 using ZenGadgets.Models;
 using ZenGadgets.Services;
+using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
 
 namespace ZenGadgets.Views;
@@ -18,11 +22,16 @@ public partial class ZenHubWindow : Window
     private readonly ZenAwakeService _awakeService;
     private readonly ZenClipService _clipService;
     private readonly ZenScreenService _screenService;
+    private readonly ZenLaunchService _launchService;
     private bool _suppressSlider;
+
+    private readonly Dictionary<string, System.Windows.Controls.Button> _navButtons;
+    private readonly Dictionary<string, Border> _homeCards;
 
     public event Action? OpenPulseFlyoutRequested;
     public event Action<string>? OpenGadgetStandaloneRequested;
     public event Action<string, bool>? GadgetEnabledChanged;
+    public event Action<string, int>? GadgetOrderMoveRequested;
     public event Action<bool>? ToggleWidgetRequested;
     public event Action<GadgetPresentationMode>? PresentationModeChanged;
     public event Action<int>? UpdateIntervalChanged;
@@ -46,14 +55,57 @@ public partial class ZenHubWindow : Window
     private static readonly SolidColorBrush BrushGreen = Freeze(Color.FromRgb(52, 211, 153));
     private static readonly SolidColorBrush AwakeBadgeOnBg = Freeze(Color.FromArgb(40, 52, 211, 153));
     private static readonly SolidColorBrush AwakeBadgeOffBg = Freeze(Color.FromRgb(30, 41, 59));
+    private static readonly SolidColorBrush DividerBrush = Freeze(Color.FromRgb(30, 41, 59));
 
-    public ZenHubWindow(ZenSettingsService settingsService, ZenAwakeService awakeService, ZenClipService clipService, ZenScreenService screenService)
+    private static readonly Dictionary<string, (string Title, string TagText, Color TagColor, string Desc)> GadgetMeta = new()
+    {
+        ["pulse"] = ("Zen Pulse", "常駐", Color.FromRgb(56, 189, 248), "PC ステータス常駐モニター・ミニウィジェット・動的トレイアイコン"),
+        ["launch"] = ("Zen Launch", "ランチャー", Color.FromRgb(56, 189, 248), "お気に入りアプリ・フォルダ・URL 起動（D&D 登録＆並び替え対応）"),
+        ["tidy"] = ("Zen Tidy", "オンデマンド", Color.FromRgb(148, 163, 184), "ファイル自動仕分け・SHA-256 重複検出・大容量掃除・Undo 復元"),
+        ["eject"] = ("Zen Eject", "オンデマンド", Color.FromRgb(148, 163, 184), "USB / 外付けドライブ安全な取り外し・使用中アプリ特定＆終了"),
+        ["clean"] = ("Zen Clean", "オンデマンド", Color.FromRgb(148, 163, 184), "%TEMP%・ゴミ箱・クラッシュダンプ・キャッシュの安全掃除"),
+        ["awake"] = ("Zen Awake", "待機負荷ゼロ", Color.FromRgb(52, 211, 153), "スリープ・画面消灯防止タイマー（OFF 時は電源設定を即復元）"),
+        ["clip"] = ("Zen Clip", "イベント常駐", Color.FromRgb(251, 113, 133), "クリップボード履歴の自動記録（待機 CPU 0%）＆定型文ピン留め"),
+        ["screen"] = ("Zen Screen", "DP 対策", Color.FromRgb(56, 189, 248), "DP Hot-Plug 対策の疑似画面オフ（DDC/CI 輝度0%＋配置復元）")
+    };
+
+    public ZenHubWindow(
+        ZenSettingsService settingsService,
+        ZenAwakeService awakeService,
+        ZenClipService clipService,
+        ZenScreenService screenService,
+        ZenLaunchService launchService)
     {
         InitializeComponent();
         _settingsService = settingsService;
         _awakeService = awakeService;
         _clipService = clipService;
         _screenService = screenService;
+        _launchService = launchService;
+
+        _navButtons = new Dictionary<string, System.Windows.Controls.Button>
+        {
+            ["pulse"] = NavPulse,
+            ["launch"] = NavLaunch,
+            ["tidy"] = NavTidy,
+            ["eject"] = NavEject,
+            ["clean"] = NavClean,
+            ["awake"] = NavAwake,
+            ["clip"] = NavClip,
+            ["screen"] = NavScreen
+        };
+
+        _homeCards = new Dictionary<string, Border>
+        {
+            ["pulse"] = CardHomePulse,
+            ["launch"] = CardHomeLaunch,
+            ["tidy"] = CardHomeTidy,
+            ["eject"] = CardHomeEject,
+            ["clean"] = CardHomeClean,
+            ["awake"] = CardHomeAwake,
+            ["clip"] = CardHomeClip,
+            ["screen"] = CardHomeScreen
+        };
 
         _awakeService.StateChanged += OnAwakeChanged;
         Closed += (_, _) => _awakeService.StateChanged -= OnAwakeChanged;
@@ -80,6 +132,7 @@ public partial class ZenHubWindow : Window
     {
         PageHome.Visibility = tab == "Home" ? Visibility.Visible : Visibility.Collapsed;
         PagePulse.Visibility = tab == "Pulse" ? Visibility.Visible : Visibility.Collapsed;
+        PageLaunch.Visibility = tab == "Launch" ? Visibility.Visible : Visibility.Collapsed;
         PageTidy.Visibility = tab == "Tidy" ? Visibility.Visible : Visibility.Collapsed;
         PageEject.Visibility = tab == "Eject" ? Visibility.Visible : Visibility.Collapsed;
         PageClean.Visibility = tab == "Clean" ? Visibility.Visible : Visibility.Collapsed;
@@ -89,7 +142,9 @@ public partial class ZenHubWindow : Window
         PageSettings.Visibility = tab == "Settings" ? Visibility.Visible : Visibility.Collapsed;
 
         // Lazy-instantiate each gadget ONLY when first opened
-        if (tab == "Tidy" && PageTidy.Content == null)
+        if (tab == "Launch" && PageLaunch.Content == null)
+            PageLaunch.Content = new ZenLaunchView(_launchService);
+        else if (tab == "Tidy" && PageTidy.Content == null)
             PageTidy.Content = new FileTidyView(_settingsService);
         else if (tab == "Eject" && PageEject.Content == null)
             PageEject.Content = new ZenEjectView(_settingsService);
@@ -104,6 +159,7 @@ public partial class ZenHubWindow : Window
 
         SetNav(NavHome, tab == "Home");
         SetNav(NavPulse, tab == "Pulse");
+        SetNav(NavLaunch, tab == "Launch");
         SetNav(NavTidy, tab == "Tidy");
         SetNav(NavEject, tab == "Eject");
         SetNav(NavClean, tab == "Clean");
@@ -129,53 +185,51 @@ public partial class ZenHubWindow : Window
 
     public void SyncSettingsUi(ZenSettings s)
     {
+        var order = s.GetNormalizedGadgetOrder();
+
+        // 1. Reorder Sidebar gadget buttons & Home cards to match user custom GadgetOrder
+        SidebarGadgetsPanel.Children.Clear();
+        HomeCardsGrid.Children.Clear();
+        bool anyEnabled = false;
+
+        foreach (string key in order)
+        {
+            bool enabled = s.IsGadgetEnabled(key);
+            if (enabled) anyEnabled = true;
+
+            if (_navButtons.TryGetValue(key, out var navBtn))
+            {
+                navBtn.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+                SidebarGadgetsPanel.Children.Add(navBtn);
+            }
+
+            if (_homeCards.TryGetValue(key, out var card))
+            {
+                card.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+                HomeCardsGrid.Children.Add(card);
+            }
+        }
+
         bool pulseOn = s.IsGadgetEnabled("pulse");
-        bool tidyOn = s.IsGadgetEnabled("tidy");
-        bool ejectOn = s.IsGadgetEnabled("eject");
-        bool cleanOn = s.IsGadgetEnabled("clean");
-        bool awakeOn = s.IsGadgetEnabled("awake");
-        bool clipOn = s.IsGadgetEnabled("clip");
-        bool screenOn = s.IsGadgetEnabled("screen");
-
-        TglPulse.IsChecked = pulseOn;
-        TglTidy.IsChecked = tidyOn;
-        TglEject.IsChecked = ejectOn;
-        TglClean.IsChecked = cleanOn;
-        TglAwake.IsChecked = awakeOn;
-        TglClip.IsChecked = clipOn;
-        TglScreen.IsChecked = screenOn;
-
-        NavPulse.Visibility = pulseOn ? Visibility.Visible : Visibility.Collapsed;
-        NavTidy.Visibility = tidyOn ? Visibility.Visible : Visibility.Collapsed;
-        NavEject.Visibility = ejectOn ? Visibility.Visible : Visibility.Collapsed;
-        NavClean.Visibility = cleanOn ? Visibility.Visible : Visibility.Collapsed;
-        NavAwake.Visibility = awakeOn ? Visibility.Visible : Visibility.Collapsed;
-        NavClip.Visibility = clipOn ? Visibility.Visible : Visibility.Collapsed;
-        NavScreen.Visibility = screenOn ? Visibility.Visible : Visibility.Collapsed;
-
-        CardHomePulse.Visibility = pulseOn ? Visibility.Visible : Visibility.Collapsed;
-        CardHomeTidy.Visibility = tidyOn ? Visibility.Visible : Visibility.Collapsed;
-        CardHomeEject.Visibility = ejectOn ? Visibility.Visible : Visibility.Collapsed;
-        CardHomeClean.Visibility = cleanOn ? Visibility.Visible : Visibility.Collapsed;
-        CardHomeAwake.Visibility = awakeOn ? Visibility.Visible : Visibility.Collapsed;
-        CardHomeClip.Visibility = clipOn ? Visibility.Visible : Visibility.Collapsed;
-        CardHomeScreen.Visibility = screenOn ? Visibility.Visible : Visibility.Collapsed;
-
         SideLiveStatusBox.Visibility = pulseOn ? Visibility.Visible : Visibility.Collapsed;
         PulseSettingsCard.Visibility = pulseOn ? Visibility.Visible : Visibility.Collapsed;
 
-        bool anyEnabled = pulseOn || tidyOn || ejectOn || cleanOn || awakeOn || clipOn || screenOn;
         HomeEmptyCard.Visibility = anyEnabled ? Visibility.Collapsed : Visibility.Visible;
         HomeCardsGrid.Visibility = anyEnabled ? Visibility.Visible : Visibility.Collapsed;
 
         // Release lazy UI content for disabled gadgets to free RAM immediately
-        if (!tidyOn) PageTidy.Content = null;
-        if (!ejectOn) PageEject.Content = null;
-        if (!cleanOn) PageClean.Content = null;
-        if (!awakeOn) PageAwake.Content = null;
-        if (!clipOn) PageClip.Content = null;
-        if (!screenOn) PageScreen.Content = null;
+        if (!s.IsGadgetEnabled("launch")) PageLaunch.Content = null;
+        if (!s.IsGadgetEnabled("tidy")) PageTidy.Content = null;
+        if (!s.IsGadgetEnabled("eject")) PageEject.Content = null;
+        if (!s.IsGadgetEnabled("clean")) PageClean.Content = null;
+        if (!s.IsGadgetEnabled("awake")) PageAwake.Content = null;
+        if (!s.IsGadgetEnabled("clip")) PageClip.Content = null;
+        if (!s.IsGadgetEnabled("screen")) PageScreen.Content = null;
 
+        // 2. Rebuild Settings Gadget Manager rows in custom order with Up/Down + Toggle
+        RebuildGadgetManagerRows(s, order);
+
+        // 3. Sync other settings pills
         bool isHub = s.PresentationMode == GadgetPresentationMode.UnifiedHub;
         SetPill(BtnModeHubQuick, isHub);
         SetPill(BtnModeStandaloneQuick, !isHub);
@@ -199,6 +253,103 @@ public partial class ZenHubWindow : Window
         _suppressSlider = false;
         ChkSetAutoStart.IsChecked = s.AutoStart;
     }
+
+    private void RebuildGadgetManagerRows(ZenSettings s, List<string> order)
+    {
+        GadgetManagerRows.Children.Clear();
+        var toggleStyle = (Style)FindResource("ZenToggleSwitchStyle");
+        var iconBtnStyle = (Style)FindResource("IconButtonStyle");
+
+        for (int i = 0; i < order.Count; i++)
+        {
+            string key = order[i];
+            if (!GadgetMeta.TryGetValue(key, out var meta)) continue;
+
+            var grid = new Grid { Margin = new Thickness(0, 0, 0, i < order.Count - 1 ? 7 : 0) };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var titleRow = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            titleRow.Children.Add(new TextBlock { Text = meta.Title, Foreground = TextWhite, FontSize = 12.5, FontWeight = FontWeights.SemiBold });
+
+            var badge = new Border
+            {
+                CornerRadius = new CornerRadius(5),
+                Background = Freeze(Color.FromArgb(34, meta.TagColor.R, meta.TagColor.G, meta.TagColor.B)),
+                Padding = new Thickness(6, 1, 6, 1),
+                Margin = new Thickness(7, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock { Text = meta.TagText, Foreground = Freeze(meta.TagColor), FontSize = 9.5, FontWeight = FontWeights.SemiBold }
+            };
+            titleRow.Children.Add(badge);
+            left.Children.Add(titleRow);
+            left.Children.Add(new TextBlock { Text = meta.Desc, Foreground = NavInactiveFg, FontSize = 10.5 });
+            Grid.SetColumn(left, 0);
+            grid.Children.Add(left);
+
+            var right = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+
+            string capturedKey = key;
+            var btnUp = new System.Windows.Controls.Button
+            {
+                Style = iconBtnStyle,
+                Width = 24,
+                Height = 24,
+                Margin = new Thickness(0, 0, 2, 0),
+                IsEnabled = i > 0,
+                Opacity = i > 0 ? 1.0 : 0.3,
+                ToolTip = "上へ移動",
+                Content = CreateArrowPath("M 2,7 L 5,3 L 8,7")
+            };
+            btnUp.Click += (_, _) => GadgetOrderMoveRequested?.Invoke(capturedKey, -1);
+
+            var btnDown = new System.Windows.Controls.Button
+            {
+                Style = iconBtnStyle,
+                Width = 24,
+                Height = 24,
+                Margin = new Thickness(0, 0, 8, 0),
+                IsEnabled = i < order.Count - 1,
+                Opacity = i < order.Count - 1 ? 1.0 : 0.3,
+                ToolTip = "下へ移動",
+                Content = CreateArrowPath("M 2,3 L 5,7 L 8,3")
+            };
+            btnDown.Click += (_, _) => GadgetOrderMoveRequested?.Invoke(capturedKey, +1);
+
+            var toggle = new System.Windows.Controls.CheckBox
+            {
+                Style = toggleStyle,
+                IsChecked = s.IsGadgetEnabled(key),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            toggle.Click += (_, _) => GadgetEnabledChanged?.Invoke(capturedKey, toggle.IsChecked == true);
+
+            right.Children.Add(btnUp);
+            right.Children.Add(btnDown);
+            right.Children.Add(toggle);
+            Grid.SetColumn(right, 1);
+            grid.Children.Add(right);
+
+            GadgetManagerRows.Children.Add(grid);
+
+            if (i < order.Count - 1)
+                GadgetManagerRows.Children.Add(new System.Windows.Shapes.Rectangle { Height = 1, Fill = DividerBrush, Margin = new Thickness(0, 0, 0, 7) });
+        }
+    }
+
+    private static Path CreateArrowPath(string geometry) => new()
+    {
+        Width = 10,
+        Height = 10,
+        Stretch = Stretch.Uniform,
+        Stroke = NavInactiveFg,
+        StrokeThickness = 1.6,
+        StrokeStartLineCap = PenLineCap.Round,
+        StrokeEndLineCap = PenLineCap.Round,
+        StrokeLineJoin = PenLineJoin.Round,
+        Data = Geometry.Parse(geometry)
+    };
 
     public void UpdateSnapshot(SystemSnapshot snap)
     {
@@ -252,12 +403,6 @@ public partial class ZenHubWindow : Window
     private void BtnHomeToggleAwake_Click(object sender, RoutedEventArgs e) => _awakeService.ToggleQuick();
     private void BtnHomeBlackoutAll_Click(object sender, RoutedEventArgs e) => _screenService.BlackoutAll();
     private void BtnOpenFlyout_Click(object sender, RoutedEventArgs e) => OpenPulseFlyoutRequested?.Invoke();
-
-    private void TglGadget_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is System.Windows.Controls.CheckBox cb && cb.Tag is string key)
-            GadgetEnabledChanged?.Invoke(key, cb.IsChecked == true);
-    }
 
     private void BtnPresMode_Click(object sender, RoutedEventArgs e)
     {

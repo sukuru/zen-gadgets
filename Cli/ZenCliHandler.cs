@@ -1,0 +1,572 @@
+using System.IO;
+using System.IO.Pipes;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using ZenGadgets.FileTidy;
+using ZenGadgets.Gadgets.Clean;
+using ZenGadgets.Gadgets.Clip;
+using ZenGadgets.Gadgets.Eject;
+using ZenGadgets.Gadgets.Launch;
+using ZenGadgets.Gadgets.Screen;
+using ZenGadgets.Models;
+using ZenGadgets.Native;
+using ZenGadgets.Services;
+
+namespace ZenGadgets.Cli;
+
+/// <summary>
+/// Headless CLI interface for AI agents and scripts.
+/// Supports structured --json output, deterministic exit codes, and live IPC sync to the resident ZenGadgets instance.
+/// </summary>
+public static class ZenCliHandler
+{
+    public const string IpcPipeName = "ZenGadgets_IPC_Pipe_v1";
+
+    private static readonly HashSet<string> CliCommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "help", "--help", "-h", "version", "--version",
+        "status", "launch", "tidy", "eject", "clean", "awake", "clip", "screen", "gadgets"
+    };
+
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    public static bool IsCliInvocation(string[] args)
+        => args.Length > 0 && CliCommands.Contains(args[0].Trim());
+
+    public static int Execute(string[] args)
+    {
+        bool attached = false;
+        if (!Console.IsOutputRedirected)
+            attached = Win32Native.AttachConsole(-1);
+
+        try
+        {
+            if (Console.IsOutputRedirected)
+            {
+                Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true });
+                Console.SetError(new StreamWriter(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true });
+            }
+            else
+            {
+                try { Console.OutputEncoding = Encoding.UTF8; } catch { }
+            }
+
+            bool json = args.Any(a => a.Equals("--json", StringComparison.OrdinalIgnoreCase));
+            string cmd = args[0].Trim().ToLowerInvariant();
+            string[] rest = args.Skip(1).ToArray();
+
+            return cmd switch
+            {
+                "help" or "--help" or "-h" => HandleHelp(json),
+                "version" or "--version" => PrintOk(json, new { version = "1.4.0", product = "Zen Gadgets" }, "Zen Gadgets 1.4.0"),
+                "status" => HandleStatus(json),
+                "launch" => HandleLaunch(rest, json),
+                "eject" => HandleEject(rest, json),
+                "clean" => HandleClean(rest, json),
+                "tidy" => HandleTidy(rest, json),
+                "clip" => HandleClip(rest, json),
+                "awake" => HandleAwake(rest, json),
+                "screen" => HandleScreen(rest, json),
+                "gadgets" => HandleGadgets(rest, json),
+                _ => PrintError(json, $"Unknown command: {cmd}")
+            };
+        }
+        catch (Exception ex)
+        {
+            bool json = args.Any(a => a.Equals("--json", StringComparison.OrdinalIgnoreCase));
+            return PrintError(json, ex.Message);
+        }
+        finally
+        {
+            Console.Out.Flush();
+            if (attached) Win32Native.FreeConsole();
+        }
+    }
+
+    // ==================== status ====================
+    private static int HandleStatus(bool json)
+    {
+        using var ts = new TelemetryService();
+        ts.CollectTopProcesses = true;
+        _ = ts.SampleOnce();
+        Thread.Sleep(550);
+        var s = ts.SampleOnce();
+
+        var data = new
+        {
+            health = s.HealthLabel,
+            uptimeSec = (long)s.Uptime.TotalSeconds,
+            processCount = s.ProcessCount,
+            cpu = new { name = s.CpuName, percent = Math.Round(s.CpuPercent, 1), clockGhz = Math.Round(s.CpuClockGhz, 2), cores = s.LogicalCores, tempC = s.CpuTempC },
+            memory = new { percent = Math.Round(s.MemoryPercent, 1), usedGb = Math.Round(s.MemoryUsedGb, 2), totalGb = Math.Round(s.MemoryTotalGb, 2), availableGb = Math.Round(s.MemoryAvailableGb, 2) },
+            gpu = new { available = s.GpuAvailable, name = s.GpuName, source = s.GpuSource, percent = Math.Round(s.GpuPercent, 1), tempC = s.GpuTempC, vramUsedGb = Math.Round(s.GpuVramUsedGb, 2), vramTotalGb = Math.Round(s.GpuVramTotalGb, 2), powerWatts = s.GpuPowerWatts },
+            disk = new { activePercent = Math.Round(s.DiskActivePercent, 1), readBps = Math.Round(s.DiskReadBytesPerSec, 0), writeBps = Math.Round(s.DiskWriteBytesPerSec, 0), drives = s.Drives.Select(d => new { d.Name, d.Label, totalGb = Math.Round(d.TotalGb, 1), freeGb = Math.Round(d.FreeGb, 1), usedPercent = Math.Round(d.UsagePercent, 1) }) },
+            network = new { adapter = s.NetworkAdapterName, downBps = Math.Round(s.NetDownBytesPerSec, 0), upBps = Math.Round(s.NetUpBytesPerSec, 0) }
+        };
+
+        string text = $"[{s.HealthLabel}] CPU {s.CpuPercent:0.0}% ({s.CpuClockGhz:0.00} GHz) | RAM {s.MemoryPercent:0.0}% ({s.MemoryUsedGb:0.1}/{s.MemoryTotalGb:0.0} GB) | GPU {(s.GpuAvailable ? $"{s.GpuName} {s.GpuPercent:0}% {(s.GpuTempC.HasValue ? $"{s.GpuTempC:0}C" : "")}" : "N/A")} | Net ↓{FormatHelper.FormatSpeed(s.NetDownBytesPerSec)} ↑{FormatHelper.FormatSpeed(s.NetUpBytesPerSec)}";
+        return PrintOk(json, data, text);
+    }
+
+    // ==================== launch ====================
+    private static int HandleLaunch(string[] args, bool json)
+    {
+        var settings = new ZenSettingsService();
+        var svc = new ZenLaunchService(settings.DataDirectory);
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "list";
+        string[] rest = args.Skip(1).ToArray();
+
+        switch (sub)
+        {
+            case "list":
+                return PrintOk(json, new { count = svc.Items.Count, items = svc.Items },
+                    string.Join(Environment.NewLine, svc.Items.Select((x, i) => $"[{i}] {x.Name} ({x.Category}) -> {x.TargetPath} [id={x.Id}]")));
+
+            case "run":
+            {
+                string? query = GetPositional(rest, 0);
+                if (string.IsNullOrWhiteSpace(query)) return PrintError(json, "Usage: launch run <name-or-id> [--admin]");
+                var item = FindLaunchItem(svc, query);
+                if (item == null) return PrintError(json, $"Launch item not found: {query}");
+                bool admin = HasFlag(rest, "--admin");
+                var (ok, msg) = svc.Launch(item, admin ? true : null);
+                NotifyResident("reload-launch");
+                return ok ? PrintOk(json, new { item.Id, item.Name, item.TargetPath, message = msg }, msg) : PrintError(json, msg);
+            }
+
+            case "add":
+            {
+                string? target = GetPositional(rest, 0);
+                if (string.IsNullOrWhiteSpace(target)) return PrintError(json, "Usage: launch add <path-or-url> [--name N] [--category C] [--args A] [--admin]");
+                string? name = GetOption(rest, "--name");
+                string? category = GetOption(rest, "--category");
+                string? arguments = GetOption(rest, "--args");
+                bool admin = HasFlag(rest, "--admin");
+
+                var item = new LaunchItem
+                {
+                    Name = string.IsNullOrWhiteSpace(name) ? (Path.GetFileNameWithoutExtension(target) is { Length: > 0 } stem ? stem : target) : name,
+                    TargetPath = target,
+                    Category = string.IsNullOrWhiteSpace(category) ? "アプリ" : category,
+                    Arguments = arguments ?? "",
+                    RunAsAdmin = admin
+                };
+                svc.AddOrUpdate(item);
+                NotifyResident("reload-launch");
+                return PrintOk(json, new { added = item }, $"Added launch item: {item.Name} (id={item.Id})");
+            }
+
+            case "remove":
+            {
+                string? query = GetPositional(rest, 0);
+                if (string.IsNullOrWhiteSpace(query)) return PrintError(json, "Usage: launch remove <name-or-id>");
+                var item = FindLaunchItem(svc, query);
+                if (item == null) return PrintError(json, $"Launch item not found: {query}");
+                svc.Remove(item);
+                NotifyResident("reload-launch");
+                return PrintOk(json, new { removedId = item.Id, removedName = item.Name }, $"Removed: {item.Name}");
+            }
+
+            case "move":
+            {
+                string? query = GetPositional(rest, 0);
+                string? idxStr = GetPositional(rest, 1);
+                if (string.IsNullOrWhiteSpace(query) || !int.TryParse(idxStr, out int idx))
+                    return PrintError(json, "Usage: launch move <name-or-id> <targetIndex>");
+                var item = FindLaunchItem(svc, query);
+                if (item == null) return PrintError(json, $"Launch item not found: {query}");
+                svc.MoveItemToIndex(item, idx);
+                NotifyResident("reload-launch");
+                return PrintOk(json, new { movedId = item.Id, newIndex = svc.Items.IndexOf(item) }, $"Moved {item.Name} to index {svc.Items.IndexOf(item)}");
+            }
+
+            default:
+                return PrintError(json, $"Unknown launch subcommand: {sub}");
+        }
+    }
+
+    private static LaunchItem? FindLaunchItem(ZenLaunchService svc, string query)
+    {
+        if (int.TryParse(query, out int idx) && idx >= 0 && idx < svc.Items.Count)
+            return svc.Items[idx];
+        return svc.Items.FirstOrDefault(x => x.Id.Equals(query, StringComparison.OrdinalIgnoreCase))
+            ?? svc.Items.FirstOrDefault(x => x.Name.Equals(query, StringComparison.OrdinalIgnoreCase))
+            ?? svc.Items.FirstOrDefault(x => x.Name.Contains(query, StringComparison.OrdinalIgnoreCase));
+    }
+
+    // ==================== eject ====================
+    private static int HandleEject(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "list";
+        string[] rest = args.Skip(1).ToArray();
+
+        if (sub == "list")
+        {
+            var drives = UsbEjectEngine.GetEjectableDrives();
+            return PrintOk(json, new { count = drives.Count, drives },
+                drives.Count == 0 ? "No ejectable USB/removable drives found." : string.Join(Environment.NewLine, drives.Select(d => $"{d.DriveLetter} {d.ModelName} ({d.BusName}, {d.FreeGb:0.1}/{d.TotalGb:0.1} GB free)")));
+        }
+
+        if (sub == "run")
+        {
+            string? letter = GetPositional(rest, 0)?.TrimEnd('\\');
+            if (string.IsNullOrWhiteSpace(letter)) return PrintError(json, "Usage: eject run <driveLetter> (e.g. E:)");
+            if (!letter.EndsWith(":")) letter += ":";
+            var drive = UsbEjectEngine.GetEjectableDrives().FirstOrDefault(d => d.DriveLetter.Equals(letter, StringComparison.OrdinalIgnoreCase));
+            if (drive == null) return PrintError(json, $"Ejectable drive not found: {letter}");
+            var res = UsbEjectEngine.EjectDrive(drive);
+            return res.Success
+                ? PrintOk(json, res, res.Message)
+                : PrintError(json, res.Message, res);
+        }
+
+        return PrintError(json, $"Unknown eject subcommand: {sub}");
+    }
+
+    // ==================== clean ====================
+    private static int HandleClean(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "scan";
+        string[] rest = args.Skip(1).ToArray();
+
+        var targets = ZenCleanEngine.ScanAsync(CancellationToken.None).GetAwaiter().GetResult();
+        if (sub == "scan")
+        {
+            long total = targets.Sum(t => t.SizeBytes);
+            return PrintOk(json, new
+            {
+                totalBytes = total,
+                totalText = FormatHelper.FormatBytes(total),
+                categories = targets.Select(t => new { key = t.Kind.ToString(), t.Name, t.Selected, t.SizeBytes, t.SizeText, t.FileCount })
+            }, string.Join(Environment.NewLine, targets.Select(t => $"{t.Kind}: {t.SizeText} ({t.CountText}) - {t.Name}")));
+        }
+
+        if (sub == "run")
+        {
+            bool all = HasFlag(rest, "--all");
+            string? cats = GetOption(rest, "--categories");
+            if (all)
+            {
+                foreach (var t in targets) t.Selected = true;
+            }
+            else if (!string.IsNullOrWhiteSpace(cats))
+            {
+                var wanted = cats.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                foreach (var t in targets)
+                    t.Selected = wanted.Any(w => t.Kind.ToString().Contains(w, StringComparison.OrdinalIgnoreCase));
+            }
+
+            var res = ZenCleanEngine.CleanAsync(targets, CancellationToken.None).GetAwaiter().GetResult();
+            return PrintOk(json, new { res.FreedBytes, freedText = FormatHelper.FormatBytes(res.FreedBytes), res.DeletedFiles, res.SkippedLocked },
+                $"Freed {FormatHelper.FormatBytes(res.FreedBytes)} ({res.DeletedFiles} deleted, {res.SkippedLocked} skipped)");
+        }
+
+        return PrintError(json, $"Unknown clean subcommand: {sub}");
+    }
+
+    // ==================== tidy ====================
+    private static int HandleTidy(string[] args, bool json)
+    {
+        var settings = new ZenSettingsService();
+        var store = new RuleStore(settings.DataDirectory);
+        var engine = new FileTidyEngine(store);
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "history";
+        string[] rest = args.Skip(1).ToArray();
+
+        if (sub == "history")
+        {
+            return PrintOk(json, new { count = store.History.Count, batches = store.History.Select(b => new { b.Id, b.ExecutedAt, b.Description, b.Undone, count = b.Records.Count }) },
+                string.Join(Environment.NewLine, store.History.Select(b => $"{b.Id} [{b.StatusText}] {b.TimeText} {b.Description}")));
+        }
+
+        if (sub == "undo")
+        {
+            string? id = GetPositional(rest, 0);
+            var batch = string.IsNullOrWhiteSpace(id)
+                ? store.History.FirstOrDefault(b => !b.Undone)
+                : store.History.FirstOrDefault(b => b.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+            if (batch == null) return PrintError(json, "No undoable batch found.");
+            var res = engine.UndoBatchAsync(batch, CancellationToken.None).GetAwaiter().GetResult();
+            return PrintOk(json, new { batch.Id, res.Succeeded, res.Skipped, res.Failed }, $"Undone {batch.Id}: {res.Succeeded} restored");
+        }
+
+        string? dir = GetPositional(rest, 0);
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+            return PrintError(json, "Valid target directory required.");
+
+        bool recursive = HasFlag(rest, "--recursive");
+        bool hidden = HasFlag(rest, "--hidden");
+
+        if (sub == "duplicates")
+        {
+            var dups = engine.FindDuplicatesAsync(dir, recursive, hidden, DuplicateKeepPolicy.Newest, null, CancellationToken.None).GetAwaiter().GetResult();
+            return PrintOk(json, new { count = dups.Count, groups = dups.Select(d => d.GroupIndex).Distinct().Count(), items = dups },
+                $"Found {dups.Count} duplicate entries across {dups.Select(d => d.GroupIndex).Distinct().Count()} groups.");
+        }
+
+        if (sub is "plan" or "run")
+        {
+            string modeStr = (GetOption(rest, "--mode") ?? "category").ToLowerInvariant();
+            var mode = modeStr switch
+            {
+                "date" => SortMode.Date,
+                "category_date" or "both" => SortMode.CategoryAndDate,
+                "rules" or "custom" => SortMode.CustomRules,
+                _ => SortMode.Category
+            };
+            var cfg = new SortConfig { SourceDir = dir, Mode = mode, Recursive = recursive, IncludeHidden = hidden };
+            var plan = engine.BuildOrganizePlanAsync(cfg, CancellationToken.None).GetAwaiter().GetResult();
+
+            if (sub == "plan")
+            {
+                return PrintOk(json, new { count = plan.Count, totalBytes = plan.Sum(p => p.SizeBytes), actions = plan.Select(p => new { p.SourcePath, p.DestinationPath, action = p.Action.ToString(), p.Reason, p.SizeBytes }) },
+                    $"Planned {plan.Count} actions ({FormatHelper.FormatBytes(plan.Sum(p => p.SizeBytes))})");
+            }
+
+            var res = engine.ExecutePlanAsync(plan, CollisionPolicy.Rename, HasFlag(rest, "--remove-empty"), dir, $"CLI {mode}: {Path.GetFileName(dir)}", CancellationToken.None).GetAwaiter().GetResult();
+            return PrintOk(json, new { res.Succeeded, res.Skipped, res.Failed, res.ProcessedBytes, batchId = store.History.FirstOrDefault()?.Id },
+                $"Executed: {res.Succeeded} succeeded, {res.Skipped} skipped, {res.Failed} failed");
+        }
+
+        return PrintError(json, $"Unknown tidy subcommand: {sub}");
+    }
+
+    // ==================== clip ====================
+    private static int HandleClip(string[] args, bool json)
+    {
+        var settings = new ZenSettingsService();
+        using var svc = new ZenClipService(settings.DataDirectory, enabled: false);
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "list";
+        string[] rest = args.Skip(1).ToArray();
+
+        if (sub == "list")
+        {
+            bool pinnedOnly = HasFlag(rest, "--pinned");
+            int limit = int.TryParse(GetOption(rest, "--limit"), out int l) ? Math.Clamp(l, 1, 200) : 25;
+            var list = svc.Items.Where(x => !pinnedOnly || x.Pinned).OrderByDescending(x => x.Pinned).ThenByDescending(x => x.CapturedAt).Take(limit).ToList();
+            return PrintOk(json, new { count = list.Count, items = list },
+                string.Join(Environment.NewLine, list.Select((x, i) => $"[{i}] {(x.Pinned ? "[PIN] " : "")}{x.DisplayTitle}: {x.Preview} (id={x.Id})")));
+        }
+
+        if (sub == "add")
+        {
+            string? text = GetPositional(rest, 0);
+            if (string.IsNullOrWhiteSpace(text)) return PrintError(json, "Usage: clip add <text> [--title T]");
+            svc.AddSnippet(GetOption(rest, "--title") ?? "", text);
+            NotifyResident("reload-clip");
+            return PrintOk(json, new { added = svc.Items.FirstOrDefault() }, "Snippet added.");
+        }
+
+        if (sub == "copy")
+        {
+            string? query = GetPositional(rest, 0);
+            if (string.IsNullOrWhiteSpace(query)) return PrintError(json, "Usage: clip copy <id-or-index>");
+            ClipEntry? item = int.TryParse(query, out int idx) && idx >= 0 && idx < svc.Items.Count
+                ? svc.Items[idx]
+                : svc.Items.FirstOrDefault(x => x.Id.Equals(query, StringComparison.OrdinalIgnoreCase));
+            if (item == null) return PrintError(json, $"Clip item not found: {query}");
+            bool ok = svc.CopyToClipboard(item.Text);
+            return ok ? PrintOk(json, new { copiedId = item.Id }, "Copied to clipboard.") : PrintError(json, "Failed to write to clipboard.");
+        }
+
+        return PrintError(json, $"Unknown clip subcommand: {sub}");
+    }
+
+    // ==================== awake (IPC to resident) ====================
+    private static int HandleAwake(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "status";
+        string[] rest = args.Skip(1).ToArray();
+
+        string ipcCmd = sub switch
+        {
+            "on" => $"awake-on:{(int.TryParse(GetOption(rest, "--minutes"), out int m) && m > 0 ? m : 0)}",
+            "off" => "awake-off",
+            "status" => "awake-status",
+            _ => ""
+        };
+        if (string.IsNullOrEmpty(ipcCmd)) return PrintError(json, "Usage: awake <on|off|status> [--minutes N]");
+
+        string? reply = SendIpcCommand(ipcCmd);
+        if (reply == null)
+            return PrintError(json, "ZenGadgets resident process is not running. Start with 'ZenGadgets.exe --minimized' first.");
+        return PrintOk(json, new { command = sub, residentReply = reply }, reply);
+    }
+
+    // ==================== screen (IPC + monitor list) ====================
+    private static int HandleScreen(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "monitors";
+        string[] rest = args.Skip(1).ToArray();
+
+        if (sub == "monitors")
+        {
+            var screens = System.Windows.Forms.Screen.AllScreens.Select(sc => new
+            {
+                deviceName = sc.DeviceName,
+                primary = sc.Primary,
+                x = sc.Bounds.X,
+                y = sc.Bounds.Y,
+                width = sc.Bounds.Width,
+                height = sc.Bounds.Height,
+                orientation = sc.Bounds.Height > sc.Bounds.Width ? "portrait" : "landscape"
+            }).ToList();
+            return PrintOk(json, new { count = screens.Count, monitors = screens },
+                string.Join(Environment.NewLine, screens.Select(m => $"{m.deviceName} {(m.primary ? "[Primary] " : "")}{m.width}x{m.height} ({m.orientation})")));
+        }
+
+        string? mon = GetOption(rest, "--monitor");
+        string ipcCmd = sub switch
+        {
+            "blackout" => string.IsNullOrWhiteSpace(mon) ? "blackout" : $"screen-blackout:{mon}",
+            "wake" => string.IsNullOrWhiteSpace(mon) ? "screen-wake-all" : $"screen-wake:{mon}",
+            "save-layout" => "screen-save-layout",
+            "restore-layout" => "screen-restore-layout",
+            _ => ""
+        };
+        if (string.IsNullOrEmpty(ipcCmd))
+            return PrintError(json, "Usage: screen <monitors|blackout|wake|save-layout|restore-layout> [--monitor DISPLAY1]");
+
+        string? reply = SendIpcCommand(ipcCmd);
+        if (reply == null)
+            return PrintError(json, "ZenGadgets resident process is not running. Start with 'ZenGadgets.exe --minimized' first.");
+        return PrintOk(json, new { command = sub, residentReply = reply }, reply);
+    }
+
+    // ==================== gadgets (ON/OFF & Order) ====================
+    private static int HandleGadgets(string[] args, bool json)
+    {
+        var svc = new ZenSettingsService();
+        var s = svc.Load();
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "list";
+        string[] rest = args.Skip(1).ToArray();
+
+        if (sub == "list")
+        {
+            var order = s.GetNormalizedGadgetOrder();
+            var list = order.Select((k, idx) => new { index = idx, key = k, enabled = s.IsGadgetEnabled(k) }).ToList();
+            return PrintOk(json, new { order, gadgets = list },
+                string.Join(Environment.NewLine, list.Select(g => $"[{g.index}] {g.key}: {(g.enabled ? "ON" : "OFF")}")));
+        }
+
+        if (sub is "enable" or "disable")
+        {
+            string? key = GetPositional(rest, 0)?.ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(key) || !ZenSettings.DefaultGadgetKeys.Contains(key))
+                return PrintError(json, $"Valid gadget key required: {string.Join(", ", ZenSettings.DefaultGadgetKeys)}");
+            bool enable = sub == "enable";
+            s.SetGadgetEnabled(key, enable);
+            svc.Save();
+            NotifyResident($"gadget-toggle:{key}:{(enable ? "1" : "0")}");
+            return PrintOk(json, new { key, enabled = enable }, $"{key} -> {(enable ? "ON" : "OFF")}");
+        }
+
+        if (sub == "order")
+        {
+            string? csv = GetPositional(rest, 0);
+            if (string.IsNullOrWhiteSpace(csv))
+                return PrintError(json, "Usage: gadgets order pulse,launch,tidy,eject,clean,awake,clip,screen");
+            s.GadgetOrder = csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+            s.GadgetOrder = s.GetNormalizedGadgetOrder();
+            svc.Save();
+            NotifyResident("reload-settings");
+            return PrintOk(json, new { order = s.GadgetOrder }, $"Order updated: {string.Join(", ", s.GadgetOrder)}");
+        }
+
+        return PrintError(json, $"Unknown gadgets subcommand: {sub}");
+    }
+
+    // ==================== help ====================
+    private static int HandleHelp(bool json)
+    {
+        var commands = new[]
+        {
+            "status [--json]                                  : Live PC telemetry (CPU/RAM/GPU/Disk/Net)",
+            "launch list|run|add|remove|move ... [--json]     : Manage and launch favorite apps/URLs",
+            "eject list|run <drive> [--json]                  : List or safely eject USB drives",
+            "clean scan|run [--all|--categories ...] [--json] : Scan or clean safe temp/cache files",
+            "tidy plan|run|duplicates|history|undo ...        : Organize files, find duplicates, undo",
+            "clip list|add|copy ... [--json]                  : Query or add clipboard snippets",
+            "awake on|off|status [--minutes N] [--json]       : Control sleep prevention (via resident)",
+            "screen monitors|blackout|wake|save-layout|restore-layout [--monitor X] [--json]",
+            "gadgets list|enable|disable|order ... [--json]   : Manage gadget ON/OFF and display order"
+        };
+        return PrintOk(json, new { product = "Zen Gadgets", version = "1.4.0", commands },
+            "Zen Gadgets v1.4.0 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
+    }
+
+    // ==================== IPC & Helpers ====================
+    private static void NotifyResident(string command) => _ = SendIpcCommand(command);
+
+    private static string? SendIpcCommand(string command)
+    {
+        try
+        {
+            using var client = new NamedPipeClientStream(".", IpcPipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            client.Connect(800);
+            var utf8NoBom = new UTF8Encoding(false);
+            using var writer = new StreamWriter(client, utf8NoBom, leaveOpen: true) { AutoFlush = true };
+            using var reader = new StreamReader(client, utf8NoBom, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+            writer.WriteLine(command);
+            using var cts = new CancellationTokenSource(2500);
+            return reader.ReadLineAsync(cts.Token).AsTask().GetAwaiter().GetResult() ?? "OK";
+        }
+        catch { return null; }
+    }
+
+    private static string? GetPositional(string[] args, int index)
+    {
+        int seen = 0;
+        for (int i = 0; i < args.Length; i++)
+        {
+            string a = args[i];
+            if (a.StartsWith("--"))
+            {
+                if (a is "--name" or "--category" or "--args" or "--mode" or "--categories" or "--limit" or "--title" or "--minutes" or "--monitor")
+                    i++; // skip option value
+                continue;
+            }
+            if (seen == index) return a;
+            seen++;
+        }
+        return null;
+    }
+
+    private static string? GetOption(string[] args, string name)
+    {
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i].Equals(name, StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                return args[i + 1];
+            if (args[i].StartsWith(name + "=", StringComparison.OrdinalIgnoreCase))
+                return args[i][(name.Length + 1)..];
+        }
+        return null;
+    }
+
+    private static bool HasFlag(string[] args, string flag)
+        => args.Any(a => a.Equals(flag, StringComparison.OrdinalIgnoreCase));
+
+    private static int PrintOk(bool json, object data, string plainText)
+    {
+        if (json)
+            Console.WriteLine(JsonSerializer.Serialize(new { ok = true, data }, JsonOpts));
+        else
+            Console.WriteLine(plainText);
+        return 0;
+    }
+
+    private static int PrintError(bool json, string error, object? details = null)
+    {
+        if (json)
+            Console.WriteLine(JsonSerializer.Serialize(new { ok = false, error, details }, JsonOpts));
+        else
+            Console.Error.WriteLine($"Error: {error}");
+        return 1;
+    }
+}

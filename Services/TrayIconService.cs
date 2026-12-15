@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Windows.Forms;
+using ZenGadgets.Gadgets.Launch;
 using ZenGadgets.Models;
 using ZenGadgets.Native;
 
@@ -16,13 +17,16 @@ public sealed class TrayIconService : IDisposable
     private (TrayIconMode Mode, int A, int B, int C) _lastIconKey = ((TrayIconMode)(-1), -1, -1, -1);
 
     private ToolStripMenuItem _miPulse = null!;
+    private ToolStripMenuItem _miLaunchMenu = null!;
     private ToolStripMenuItem _miTidy = null!;
     private ToolStripMenuItem _miEject = null!;
     private ToolStripMenuItem _miClean = null!;
     private ToolStripMenuItem _miClip = null!;
     private ToolStripMenuItem _miScreenMenu = null!;
     private ToolStripMenuItem _miAwakeMenu = null!;
+    private ToolStripSeparator _sepAfterHub = null!;
     private ToolStripSeparator _sepWidget = null!;
+    private Dictionary<string, ToolStripMenuItem> _gadgetMenuMap = new();
     private ToolStripMenuItem _miWidgetToggle = null!;
     private ToolStripMenuItem _miWidgetLayout = null!;
     private ToolStripMenuItem _miWidgetCard = null!;
@@ -42,6 +46,7 @@ public sealed class TrayIconService : IDisposable
     public event Action? OpenHubRequested;
     public event Action? TogglePulseFlyoutRequested;
     public event Action<string>? OpenGadgetRequested;
+    public event Action<LaunchItem>? LaunchFavoriteRequested;
     public event Action? BlackoutAllRequested;
     public event Action? SaveLayoutRequested;
     public event Action? RestoreLayoutRequested;
@@ -100,9 +105,17 @@ public sealed class TrayIconService : IDisposable
         miHub.Click += (_, _) => OpenHubRequested?.Invoke();
         menu.Items.Add(miHub);
 
-        menu.Items.Add(new ToolStripSeparator());
+        _sepAfterHub = new ToolStripSeparator();
+        menu.Items.Add(_sepAfterHub);
 
         _miPulse = AddGadgetMenuItem(menu, "Zen Pulse（PCモニター）", () => TogglePulseFlyoutRequested?.Invoke());
+
+        _miLaunchMenu = new ToolStripMenuItem("Zen Launch（お気に入りランチャー）");
+        var miLaunchOpen = new ToolStripMenuItem("Zen Launch 画面を開く");
+        miLaunchOpen.Click += (_, _) => OpenGadgetRequested?.Invoke("launch");
+        _miLaunchMenu.DropDownItems.Add(miLaunchOpen);
+        menu.Items.Add(_miLaunchMenu);
+
         _miTidy = AddGadgetMenuItem(menu, "Zen Tidy（ファイル整理）", () => OpenGadgetRequested?.Invoke("tidy"));
         _miEject = AddGadgetMenuItem(menu, "Zen Eject（USB安全取り外し）", () => OpenGadgetRequested?.Invoke("eject"));
         _miClean = AddGadgetMenuItem(menu, "Zen Clean（安全ワンクリック掃除）", () => OpenGadgetRequested?.Invoke("clean"));
@@ -136,6 +149,18 @@ public sealed class TrayIconService : IDisposable
         miAwakeOpen.Click += (_, _) => OpenGadgetRequested?.Invoke("awake");
         _miAwakeMenu.DropDownItems.Add(miAwakeOpen);
         menu.Items.Add(_miAwakeMenu);
+
+        _gadgetMenuMap = new Dictionary<string, ToolStripMenuItem>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["pulse"] = _miPulse,
+            ["launch"] = _miLaunchMenu,
+            ["tidy"] = _miTidy,
+            ["eject"] = _miEject,
+            ["clean"] = _miClean,
+            ["awake"] = _miAwakeMenu,
+            ["clip"] = _miClip,
+            ["screen"] = _miScreenMenu
+        };
 
         _sepWidget = new ToolStripSeparator();
         menu.Items.Add(_sepWidget);
@@ -236,6 +261,24 @@ public sealed class TrayIconService : IDisposable
         parent.DropDownItems.Add(item);
     }
 
+    public void UpdateLaunchItems(IReadOnlyList<LaunchItem> items)
+    {
+        _miLaunchMenu.DropDownItems.Clear();
+        foreach (var item in items.Take(20))
+        {
+            var captured = item;
+            var mi = new ToolStripMenuItem($"{item.Name}  [{item.Category}]");
+            mi.Click += (_, _) => LaunchFavoriteRequested?.Invoke(captured);
+            _miLaunchMenu.DropDownItems.Add(mi);
+        }
+        if (items.Count > 0)
+            _miLaunchMenu.DropDownItems.Add(new ToolStripSeparator());
+
+        var miOpen = new ToolStripMenuItem("Zen Launch 画面を開く（追加・並び替え）");
+        miOpen.Click += (_, _) => OpenGadgetRequested?.Invoke("launch");
+        _miLaunchMenu.DropDownItems.Add(miOpen);
+    }
+
     public void UpdateAwakeState(bool active, string summary)
     {
         _miAwakeMenu.Checked = active;
@@ -247,13 +290,20 @@ public sealed class TrayIconService : IDisposable
         bool pulseOn = s.IsGadgetEnabled("pulse");
         _pulseEnabled = pulseOn;
 
-        _miPulse.Visible = pulseOn;
-        _miTidy.Visible = s.IsGadgetEnabled("tidy");
-        _miEject.Visible = s.IsGadgetEnabled("eject");
-        _miClean.Visible = s.IsGadgetEnabled("clean");
-        _miClip.Visible = s.IsGadgetEnabled("clip");
-        _miScreenMenu.Visible = s.IsGadgetEnabled("screen");
-        _miAwakeMenu.Visible = s.IsGadgetEnabled("awake");
+        // Apply custom gadget order in tray menu right after _sepAfterHub
+        var order = s.GetNormalizedGadgetOrder();
+        foreach (var mi in _gadgetMenuMap.Values)
+            _menu.Items.Remove(mi);
+
+        int insertAt = _menu.Items.IndexOf(_sepAfterHub) + 1;
+        foreach (string key in order)
+        {
+            if (_gadgetMenuMap.TryGetValue(key, out var mi))
+            {
+                mi.Visible = s.IsGadgetEnabled(key);
+                _menu.Items.Insert(insertAt++, mi);
+            }
+        }
 
         _sepWidget.Visible = pulseOn;
         _miWidgetToggle.Visible = pulseOn;

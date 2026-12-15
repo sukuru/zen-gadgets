@@ -1,12 +1,15 @@
 using System.IO;
 using System.IO.Pipes;
+using System.Text;
 using System.Threading;
 using System.Windows;
+using ZenGadgets.Cli;
 using ZenGadgets.FileTidy;
 using ZenGadgets.Gadgets.Awake;
 using ZenGadgets.Gadgets.Clean;
 using ZenGadgets.Gadgets.Clip;
 using ZenGadgets.Gadgets.Eject;
+using ZenGadgets.Gadgets.Launch;
 using ZenGadgets.Gadgets.Screen;
 using ZenGadgets.Models;
 using ZenGadgets.Native;
@@ -19,7 +22,6 @@ namespace ZenGadgets;
 public partial class App : Application
 {
     private const string SingleInstanceMutexName = "ZenGadgets_SingleInstance_Mutex_v1";
-    private const string IpcPipeName = "ZenGadgets_IPC_Pipe_v1";
 
     private Mutex? _instanceMutex;
     private CancellationTokenSource? _ipcCts;
@@ -29,6 +31,7 @@ public partial class App : Application
     private ZenAwakeService? _awakeService;
     private ZenClipService? _clipService;
     private ZenScreenService? _screenService;
+    private ZenLaunchService? _launchService;
     private TrayIconService? _tray;
     private MiniWidgetWindow? _widget;
 
@@ -41,7 +44,15 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        string requestedCommand = ParseCommand(e.Args);
+        // 1. Headless AI-agent / script CLI mode (zero GUI created, exits immediately with stdout & exit code)
+        if (ZenCliHandler.IsCliInvocation(e.Args))
+        {
+            int code = ZenCliHandler.Execute(e.Args);
+            Shutdown(code);
+            return;
+        }
+
+        string requestedCommand = ParseGuiCommand(e.Args);
 
         _instanceMutex = new Mutex(true, SingleInstanceMutexName, out bool isNew);
         if (!isNew)
@@ -61,10 +72,12 @@ public partial class App : Application
             settings.IsGadgetEnabled("clip") && settings.ClipMonitorEnabled,
             settings.ClipMaxHistory);
         _screenService = new ZenScreenService(_settingsService);
+        _launchService = new ZenLaunchService(_settingsService.DataDirectory);
         _tray = new TrayIconService(settings);
         _widget = new MiniWidgetWindow(settings);
 
         WireCoreEvents(settings);
+        _tray.UpdateLaunchItems(_launchService.Items);
         StartIpcServer();
 
         _telemetry.SnapshotUpdated += OnSnapshotUpdated;
@@ -75,26 +88,27 @@ public partial class App : Application
             _telemetry.Start(settings.UpdateIntervalMs);
         }
 
-        HandleCommand(requestedCommand);
+        HandleIpcCommand(requestedCommand);
 
         _ = Task.Delay(4500).ContinueWith(_ => Win32Native.TrimMemory());
     }
 
-    private static string ParseCommand(string[] args)
+    private static string ParseGuiCommand(string[] args)
     {
         foreach (string raw in args)
         {
             string a = raw.Trim().ToLowerInvariant();
             if (a == "--minimized") return "minimized";
             if (a == "--hub") return "hub";
+            if (a == "--blackout") return "blackout";
             if (a is "--gadget=pulse" or "--gadget=pulsetray" or "--pulse" or "--pulsetray") return "pulse";
+            if (a is "--gadget=launch" or "--launch") return "launch";
             if (a is "--gadget=tidy" or "--gadget=filetidy" or "--tidy" or "--filetidy") return "tidy";
             if (a is "--gadget=eject" or "--eject") return "eject";
             if (a is "--gadget=clean" or "--clean") return "clean";
             if (a is "--gadget=awake" or "--awake") return "awake";
             if (a is "--gadget=clip" or "--clip") return "clip";
             if (a is "--gadget=screen" or "--screen") return "screen";
-            if (a == "--blackout") return "blackout";
         }
         return "default";
     }
@@ -103,11 +117,14 @@ public partial class App : Application
     {
         try
         {
-            using var client = new NamedPipeClientStream(".", IpcPipeName, PipeDirection.Out);
+            using var client = new NamedPipeClientStream(".", ZenCliHandler.IpcPipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
             client.Connect(600);
-            using var writer = new StreamWriter(client);
+            var utf8NoBom = new UTF8Encoding(false);
+            using var writer = new StreamWriter(client, utf8NoBom, leaveOpen: true) { AutoFlush = true };
+            using var reader = new StreamReader(client, utf8NoBom, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
             writer.WriteLine(command);
-            writer.Flush();
+            using var cts = new CancellationTokenSource(1500);
+            _ = reader.ReadLineAsync(cts.Token).AsTask().GetAwaiter().GetResult();
         }
         catch { }
     }
@@ -116,18 +133,32 @@ public partial class App : Application
     {
         _ipcCts = new CancellationTokenSource();
         var ct = _ipcCts.Token;
+        var utf8NoBom = new UTF8Encoding(false);
         Task.Run(async () =>
         {
             while (!ct.IsCancellationRequested)
             {
                 try
                 {
-                    using var server = new NamedPipeServerStream(IpcPipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                    using var server = new NamedPipeServerStream(
+                        ZenCliHandler.IpcPipeName,
+                        PipeDirection.InOut,
+                        1,
+                        PipeTransmissionMode.Byte,
+                        PipeOptions.Asynchronous);
+
                     await server.WaitForConnectionAsync(ct);
-                    using var reader = new StreamReader(server);
+                    using var reader = new StreamReader(server, utf8NoBom, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+                    using var writer = new StreamWriter(server, utf8NoBom, leaveOpen: true) { AutoFlush = true };
+
                     string? cmd = await reader.ReadLineAsync(ct);
+                    string reply = "OK";
                     if (!string.IsNullOrWhiteSpace(cmd))
-                        _ = Dispatcher.BeginInvoke(() => HandleCommand(cmd.Trim()));
+                    {
+                        reply = await Dispatcher.InvokeAsync(() => HandleIpcCommand(cmd.Trim().TrimStart('\uFEFF')));
+                    }
+                    await writer.WriteLineAsync(reply);
+                    await writer.FlushAsync(ct);
                 }
                 catch (OperationCanceledException) { break; }
                 catch { await Task.Delay(250, ct); }
@@ -135,18 +166,95 @@ public partial class App : Application
         }, ct);
     }
 
-    private void HandleCommand(string cmd)
+    private string HandleIpcCommand(string cmd)
     {
-        if (_settingsService == null) return;
+        if (_settingsService == null) return "NOT_READY";
+
+        if (cmd.StartsWith("awake-on:", StringComparison.OrdinalIgnoreCase))
+        {
+            int mins = int.TryParse(cmd["awake-on:".Length..], out int m) ? m : 0;
+            _awakeService?.Enable(mins > 0 ? TimeSpan.FromMinutes(mins) : null);
+            return _awakeService?.StatusSummary ?? "ON";
+        }
+        if (cmd == "awake-off")
+        {
+            _awakeService?.Disable();
+            return _awakeService?.StatusSummary ?? "OFF";
+        }
+        if (cmd == "awake-status")
+        {
+            return _awakeService?.StatusSummary ?? "OFF";
+        }
+        if (cmd.StartsWith("screen-blackout:", StringComparison.OrdinalIgnoreCase))
+        {
+            string mon = cmd["screen-blackout:".Length..].Trim();
+            var sc = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(s =>
+                s.DeviceName.Equals(mon, StringComparison.OrdinalIgnoreCase) ||
+                s.DeviceName.EndsWith(mon, StringComparison.OrdinalIgnoreCase));
+            if (sc == null) return $"Monitor not found: {mon}";
+            _screenService?.BlackoutMonitor(sc.DeviceName, sc.Bounds);
+            return $"Blacked out {sc.DeviceName}";
+        }
+        if (cmd.StartsWith("screen-wake:", StringComparison.OrdinalIgnoreCase))
+        {
+            string mon = cmd["screen-wake:".Length..].Trim();
+            var sc = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(s =>
+                s.DeviceName.Equals(mon, StringComparison.OrdinalIgnoreCase) ||
+                s.DeviceName.EndsWith(mon, StringComparison.OrdinalIgnoreCase));
+            _screenService?.WakeMonitor(sc?.DeviceName ?? mon);
+            return $"Woke {mon}";
+        }
+        if (cmd == "screen-wake-all")
+        {
+            _screenService?.WakeAll();
+            return "All screens woken";
+        }
+        if (cmd == "screen-save-layout")
+        {
+            int n = _screenService?.LayoutGuard.CaptureSnapshot() ?? 0;
+            return $"Saved {n} window positions";
+        }
+        if (cmd == "screen-restore-layout")
+        {
+            int n = _screenService?.LayoutGuard.RestoreSnapshot() ?? 0;
+            return $"Restored {n} window positions";
+        }
+        if (cmd.StartsWith("gadget-toggle:", StringComparison.OrdinalIgnoreCase))
+        {
+            var parts = cmd.Split(':');
+            if (parts.Length == 3)
+            {
+                SetGadgetEnabled(parts[1], parts[2] == "1");
+                return $"{parts[1]}={(parts[2] == "1" ? "ON" : "OFF")}";
+            }
+        }
+        if (cmd == "reload-settings")
+        {
+            _settingsService.Load();
+            SyncAllUi();
+            return "Settings reloaded";
+        }
+        if (cmd == "reload-launch")
+        {
+            _launchService?.Reload();
+            return "Launch items reloaded";
+        }
+        if (cmd == "reload-clip")
+        {
+            _clipService?.Reload();
+            return "Clip items reloaded";
+        }
+
         switch (cmd)
         {
-            case "minimized": break;
+            case "minimized": return "OK";
             case "pulse":
                 if (_settingsService.Current.IsGadgetEnabled("pulse"))
                     EnsureDashboard().ShowAnchoredNearTray();
                 else
                     OpenHub("Settings");
-                break;
+                return "OK";
+            case "launch":
             case "tidy":
             case "eject":
             case "clean":
@@ -154,28 +262,29 @@ public partial class App : Application
             case "clip":
             case "screen":
                 OpenGadget(cmd);
-                break;
+                return "OK";
             case "blackout":
                 if (_settingsService.Current.IsGadgetEnabled("screen"))
                     _screenService?.BlackoutAll();
-                break;
+                return "Blacked out all screens";
             case "hub":
                 OpenHub("Home");
-                break;
+                return "OK";
             default:
                 if (_settingsService.Current.PresentationMode == GadgetPresentationMode.UnifiedHub || !_settingsService.Current.IsGadgetEnabled("pulse"))
                     OpenHub("Home");
                 else
                     EnsureDashboard().ShowAnchoredNearTray();
-                break;
+                return "OK";
         }
     }
 
     private void WireCoreEvents(ZenSettings settings)
     {
-        if (_tray == null || _widget == null || _settingsService == null || _awakeService == null) return;
+        if (_tray == null || _widget == null || _settingsService == null || _awakeService == null || _launchService == null) return;
 
         _awakeService.StateChanged += () => Dispatcher.BeginInvoke(() => _tray?.UpdateAwakeState(_awakeService.IsActive, _awakeService.StatusSummary));
+        _launchService.ItemsChanged += () => Dispatcher.BeginInvoke(() => _tray?.UpdateLaunchItems(_launchService.Items));
 
         _tray.OpenHubRequested += () => Dispatcher.BeginInvoke(() => OpenHub("Home"));
         _tray.TogglePulseFlyoutRequested += () => Dispatcher.BeginInvoke(() =>
@@ -186,6 +295,7 @@ public partial class App : Application
                 OpenHub("Home");
         });
         _tray.OpenGadgetRequested += key => Dispatcher.BeginInvoke(() => OpenGadget(key));
+        _tray.LaunchFavoriteRequested += item => Dispatcher.BeginInvoke(() => _launchService.Launch(item));
         _tray.BlackoutAllRequested += () => Dispatcher.BeginInvoke(() => _screenService?.BlackoutAll());
         _tray.SaveLayoutRequested += () => Dispatcher.BeginInvoke(() => _screenService?.LayoutGuard.CaptureSnapshot());
         _tray.RestoreLayoutRequested += () => Dispatcher.BeginInvoke(() => _screenService?.LayoutGuard.RestoreSnapshot());
@@ -249,13 +359,14 @@ public partial class App : Application
 
     private void OpenHub(string initialTab)
     {
-        if (_settingsService == null || _awakeService == null || _clipService == null || _screenService == null) return;
+        if (_settingsService == null || _awakeService == null || _clipService == null || _screenService == null || _launchService == null) return;
         if (_hub == null)
         {
-            _hub = new ZenHubWindow(_settingsService, _awakeService, _clipService, _screenService);
+            _hub = new ZenHubWindow(_settingsService, _awakeService, _clipService, _screenService, _launchService);
             _hub.OpenPulseFlyoutRequested += () => EnsureDashboard().ShowAnchoredNearTray();
             _hub.OpenGadgetStandaloneRequested += key => OpenGadget(key, forceStandalone: true);
             _hub.GadgetEnabledChanged += SetGadgetEnabled;
+            _hub.GadgetOrderMoveRequested += MoveGadgetOrder;
             _hub.ToggleWidgetRequested += SetWidgetVisible;
             _hub.PresentationModeChanged += SetPresentationMode;
             _hub.UpdateIntervalChanged += SetUpdateInterval;
@@ -281,7 +392,7 @@ public partial class App : Application
 
     private void OpenGadget(string key, bool? forceStandalone = null)
     {
-        if (_settingsService == null || _awakeService == null || _clipService == null || _screenService == null) return;
+        if (_settingsService == null || _awakeService == null || _clipService == null || _screenService == null || _launchService == null) return;
         string norm = key.ToLowerInvariant();
         if (!_settingsService.Current.IsGadgetEnabled(norm))
         {
@@ -295,6 +406,7 @@ public partial class App : Application
         {
             string tab = norm switch
             {
+                "launch" => "Launch",
                 "tidy" => "Tidy",
                 "eject" => "Eject",
                 "clean" => "Clean",
@@ -317,13 +429,14 @@ public partial class App : Application
 
         (string Title, object Content, double W, double H) spec = norm switch
         {
+            "launch" => ("Zen Launch — アプリランチャー", new ZenLaunchView(_launchService), 860, 580),
             "tidy" => ("Zen Tidy — ファイル整理", new FileTidyView(_settingsService), 960, 660),
             "eject" => ("Zen Eject — USB 安全な取り外し", new ZenEjectView(_settingsService), 820, 560),
             "clean" => ("Zen Clean — 安全ワンクリック掃除", new ZenCleanView(), 840, 560),
             "awake" => ("Zen Awake — スリープ防止", new ZenAwakeView(_awakeService, _settingsService), 720, 480),
             "clip" => ("Zen Clip — クリップボード履歴", new ZenClipView(_clipService, _settingsService), 860, 600),
             "screen" => ("Zen Screen — DP対策・画面オフ", new ZenScreenView(_screenService, _settingsService), 820, 620),
-            _ => ("Zen Gadgets", new FileTidyView(_settingsService), 960, 660)
+            _ => ("Zen Gadgets", new ZenLaunchView(_launchService), 860, 580)
         };
 
         var win = new StandaloneGadgetWindow(spec.Title, spec.Content) { Width = spec.W, Height = spec.H };
@@ -356,7 +469,7 @@ public partial class App : Application
         if (_settingsService == null || _widget == null) return;
         _settingsService.Current.ShowMiniWidget = visible;
         _settingsService.Save();
-        if (visible)
+        if (visible && _settingsService.Current.IsGadgetEnabled("pulse"))
         {
             _widget.Show();
             if (_telemetry?.Latest != null) _widget.UpdateSnapshot(_telemetry.Latest);
@@ -457,6 +570,14 @@ public partial class App : Application
             Win32Native.TrimMemory();
         }
 
+        SyncAllUi();
+    }
+
+    private void MoveGadgetOrder(string key, int delta)
+    {
+        if (_settingsService == null) return;
+        _settingsService.Current.MoveGadgetOrder(key, delta);
+        _settingsService.Save();
         SyncAllUi();
     }
 
