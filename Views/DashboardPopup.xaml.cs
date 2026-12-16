@@ -42,6 +42,12 @@ public partial class DashboardPopup : Window
     private static readonly SolidColorBrush BrushRed = Freeze(Color.FromRgb(248, 113, 113));
     private static readonly SolidColorBrush BrushCpu = Freeze(Color.FromRgb(56, 189, 248));
     private static readonly SolidColorBrush BrushMem = Freeze(Color.FromRgb(167, 139, 250));
+    private static readonly SolidColorBrush HealthHighBg = Freeze(Color.FromArgb(40, 248, 113, 113));
+    private static readonly SolidColorBrush HealthHighBorder = Freeze(Color.FromArgb(120, 248, 113, 113));
+    private static readonly SolidColorBrush HealthWarnBg = Freeze(Color.FromArgb(40, 251, 191, 36));
+    private static readonly SolidColorBrush HealthWarnBorder = Freeze(Color.FromArgb(120, 251, 191, 36));
+    private static readonly SolidColorBrush HealthOkBg = Freeze(Color.FromArgb(36, 52, 211, 153));
+    private static readonly SolidColorBrush HealthOkBorder = Freeze(Color.FromArgb(110, 52, 211, 153));
 
     private sealed class DriveRowVm
     {
@@ -159,22 +165,22 @@ public partial class DashboardPopup : Window
         if (snap.HealthLabel == "高負荷")
         {
             TxtHealth.Foreground = BrushRed;
-            HealthBadge.Background = Freeze(Color.FromArgb(40, 248, 113, 113));
-            HealthBadge.BorderBrush = Freeze(Color.FromArgb(120, 248, 113, 113));
+            HealthBadge.Background = HealthHighBg;
+            HealthBadge.BorderBrush = HealthHighBorder;
             PulseDot.Fill = BrushRed;
         }
         else if (snap.HealthLabel == "やや高負荷")
         {
             TxtHealth.Foreground = BrushAmber;
-            HealthBadge.Background = Freeze(Color.FromArgb(40, 251, 191, 36));
-            HealthBadge.BorderBrush = Freeze(Color.FromArgb(120, 251, 191, 36));
+            HealthBadge.Background = HealthWarnBg;
+            HealthBadge.BorderBrush = HealthWarnBorder;
             PulseDot.Fill = BrushAmber;
         }
         else
         {
             TxtHealth.Foreground = BrushGreen;
-            HealthBadge.Background = Freeze(Color.FromArgb(36, 52, 211, 153));
-            HealthBadge.BorderBrush = Freeze(Color.FromArgb(110, 52, 211, 153));
+            HealthBadge.Background = HealthOkBg;
+            HealthBadge.BorderBrush = HealthOkBorder;
             PulseDot.Fill = BrushCpu;
         }
 

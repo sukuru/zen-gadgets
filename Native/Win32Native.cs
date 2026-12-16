@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime;
 using System.Runtime.InteropServices;
 
 namespace ZenGadgets.Native;
@@ -81,6 +82,55 @@ internal static class Win32Native
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetProcessWorkingSetSizeEx(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize, uint flags);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool K32EmptyWorkingSet(IntPtr hProcess);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr OpenFileMappingW(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, string lpName);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PERFORMANCE_INFORMATION
+    {
+        public uint cb;
+        public UIntPtr CommitTotal;
+        public UIntPtr CommitLimit;
+        public UIntPtr CommitPeak;
+        public UIntPtr PhysicalTotal;
+        public UIntPtr PhysicalAvailable;
+        public UIntPtr SystemCache;
+        public UIntPtr KernelTotal;
+        public UIntPtr KernelPaged;
+        public UIntPtr KernelNonpaged;
+        public UIntPtr PageSize;
+        public uint HandleCount;
+        public uint ProcessCount;
+        public uint ThreadCount;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool K32GetPerformanceInfo(out PERFORMANCE_INFORMATION pPerformanceInformation, uint cb);
+
+    public static bool SharedMemoryExists(string name)
+    {
+        const uint FILE_MAP_READ = 0x0004;
+        IntPtr h = OpenFileMappingW(FILE_MAP_READ, false, name);
+        if (h == IntPtr.Zero) return false;
+        CloseHandle(h);
+        return true;
+    }
+
+    public static int GetSystemProcessCount()
+    {
+        uint sz = (uint)Marshal.SizeOf<PERFORMANCE_INFORMATION>();
+        return K32GetPerformanceInfo(out var info, sz) ? (int)info.ProcessCount : 0;
+    }
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -181,14 +231,26 @@ internal static class Win32Native
     }
 
     /// <summary>
-    /// Gently compacts managed heap and trims unused working set pages after heavy views (e.g., Hub/FileTidy) close.
+    /// Compacts managed heap and trims unused working set pages after views close or transition to tray.
     /// </summary>
-    public static void TrimMemory()
+    public static void TrimMemory(bool aggressive = false)
     {
         try
         {
-            GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+            if (aggressive)
+            {
+                GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+                GC.WaitForPendingFinalizers();
+                GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+            }
+            else
+            {
+                GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+            }
+
             using var proc = Process.GetCurrentProcess();
+            K32EmptyWorkingSet(proc.Handle);
             SetProcessWorkingSetSizeEx(proc.Handle, new IntPtr(-1), new IntPtr(-1), 0);
         }
         catch { }

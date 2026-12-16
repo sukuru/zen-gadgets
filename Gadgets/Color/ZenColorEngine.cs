@@ -163,17 +163,26 @@ public sealed class ZenColorService
             }
             var center = bmp.GetPixel(radius, radius);
 
-            using var ms = new MemoryStream();
-            bmp.Save(ms, ImageFormat.Png);
-            ms.Position = 0;
-            var bi = new BitmapImage();
-            bi.BeginInit();
-            bi.CacheOption = BitmapCacheOption.OnLoad;
-            bi.StreamSource = ms;
-            bi.EndInit();
-            bi.Freeze();
+            var rect = new Rectangle(0, 0, size, size);
+            var data = bmp.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            BitmapSource src;
+            try
+            {
+                src = BitmapSource.Create(
+                    size, size, 96, 96,
+                    System.Windows.Media.PixelFormats.Bgra32,
+                    null,
+                    data.Scan0,
+                    data.Stride * size,
+                    data.Stride);
+                src.Freeze();
+            }
+            finally
+            {
+                bmp.UnlockBits(data);
+            }
 
-            return (center.R, center.G, center.B, bi);
+            return (center.R, center.G, center.B, src);
         }
         catch
         {

@@ -59,6 +59,7 @@ public sealed class TrayIconService : IDisposable
     public event Action? TogglePulseFlyoutRequested;
     public event Action<string>? OpenGadgetRequested;
     public event Action<LaunchItem>? LaunchFavoriteRequested;
+    public event Action? LaunchMenuOpening;
     public event Action<string>? AudioDeviceSwitchRequested;
     public event Action? AudioMenuOpening;
     public event Action<int>? TimerPresetRequested; // -1=Reset, 0=Pomodoro25, >0=Minutes
@@ -130,6 +131,7 @@ public sealed class TrayIconService : IDisposable
         _miPulse = AddGadgetMenuItem(menu, "Zen Pulse（PCモニター）", () => TogglePulseFlyoutRequested?.Invoke());
 
         _miLaunchMenu = new ToolStripMenuItem("Zen Launch（お気に入りランチャー）");
+        _miLaunchMenu.DropDownOpening += (_, _) => LaunchMenuOpening?.Invoke();
         var miLaunchOpen = new ToolStripMenuItem("Zen Launch 画面を開く");
         miLaunchOpen.Click += (_, _) => OpenGadgetRequested?.Invoke("launch");
         _miLaunchMenu.DropDownItems.Add(miLaunchOpen);

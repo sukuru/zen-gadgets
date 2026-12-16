@@ -9,7 +9,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>ZenGadgets</AssemblyName>
     <RootNamespace>ZenGadgets</RootNamespace>
-    <Version>3.0.0</Version>
+    <Version>3.0.1</Version>
     <Product>Zen Gadgets</Product>
     <Authors>Zen</Authors>
     <Description>Zen Gadgets — Lightweight Windows 18-gadget utility suite, Command Palette, Global Hotkeys &amp; AI-ready CLI</Description>

@@ -15,6 +15,8 @@ internal sealed class CpuTempReader : IDisposable
 {
     private IntPtr _pdhQuery;
     private readonly List<IntPtr> _thermalCounters = new();
+    private readonly byte[] _hwLabelBuf = new byte[128];
+    private readonly byte[] _abNameBuf = new byte[260];
     private bool _pdhInitialized;
     private DateTime _nextSharedMemProbeUtc = DateTime.MinValue;
     private string? _detectedSharedMemKind;
@@ -108,11 +110,16 @@ internal sealed class CpuTempReader : IDisposable
         catch { return null; }
     }
 
-    private static double? TryReadHwInfoSharedMemory()
+    private double? TryReadHwInfoSharedMemory()
     {
+        if (!Win32Native.SharedMemoryExists(@"Global\HWiNFO_SENS_SM2") &&
+            !Win32Native.SharedMemoryExists("HWiNFO_SENS_SM2"))
+            return null;
+
         try
         {
-            using var mmf = MemoryMappedFile.OpenExisting(@"Global\HWiNFO_SENS_SM2", MemoryMappedFileRights.Read);
+            string mapName = Win32Native.SharedMemoryExists(@"Global\HWiNFO_SENS_SM2") ? @"Global\HWiNFO_SENS_SM2" : "HWiNFO_SENS_SM2";
+            using var mmf = MemoryMappedFile.OpenExisting(mapName, MemoryMappedFileRights.Read);
             using var accessor = mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
 
             if (accessor.ReadUInt32(0) != 0x53695748) return null;
@@ -123,16 +130,15 @@ internal sealed class CpuTempReader : IDisposable
             if (readingElementSize < 300 || numReadingElements == 0 || numReadingElements > 4096) return null;
 
             double? fallbackCpuTemp = null;
-            byte[] labelBuf = new byte[128];
 
             for (uint i = 0; i < numReadingElements; i++)
             {
                 long offset = readingOffset + (long)i * readingElementSize;
                 if (accessor.ReadInt32(offset) != 1) continue;
 
-                accessor.ReadArray(offset + 12, labelBuf, 0, 128);
-                int z = Array.IndexOf(labelBuf, (byte)0);
-                string label = Encoding.ASCII.GetString(labelBuf, 0, z >= 0 ? z : 128);
+                accessor.ReadArray(offset + 12, _hwLabelBuf, 0, 128);
+                int z = Array.IndexOf(_hwLabelBuf, (byte)0);
+                string label = Encoding.ASCII.GetString(_hwLabelBuf, 0, z >= 0 ? z : 128);
 
                 double value = accessor.ReadDouble(offset + 12 + 128 + 128 + 16);
                 if (value < 15.0 || value > 120.0) continue;
@@ -152,6 +158,8 @@ internal sealed class CpuTempReader : IDisposable
 
     private static double? TryReadCoreTempSharedMemory()
     {
+        if (!Win32Native.SharedMemoryExists("CoreTempMappingObject")) return null;
+
         try
         {
             using var mmf = MemoryMappedFile.OpenExisting("CoreTempMappingObject", MemoryMappedFileRights.Read);
@@ -180,8 +188,10 @@ internal sealed class CpuTempReader : IDisposable
         catch { return null; }
     }
 
-    private static double? TryReadAfterburnerSharedMemory()
+    private double? TryReadAfterburnerSharedMemory()
     {
+        if (!Win32Native.SharedMemoryExists("MAHMSharedMemory")) return null;
+
         try
         {
             using var mmf = MemoryMappedFile.OpenExisting("MAHMSharedMemory", MemoryMappedFileRights.Read);
@@ -195,13 +205,12 @@ internal sealed class CpuTempReader : IDisposable
             uint entrySize = accessor.ReadUInt32(16);
             if (entrySize < 520 || numEntries == 0 || numEntries > 1024) return null;
 
-            byte[] nameBuf = new byte[260];
             for (uint i = 0; i < numEntries; i++)
             {
                 long off = headerSize + (long)i * entrySize;
-                accessor.ReadArray(off, nameBuf, 0, 260);
-                int z = Array.IndexOf(nameBuf, (byte)0);
-                string name = Encoding.ASCII.GetString(nameBuf, 0, z >= 0 ? z : 260);
+                accessor.ReadArray(off, _abNameBuf, 0, 260);
+                int z = Array.IndexOf(_abNameBuf, (byte)0);
+                string name = Encoding.ASCII.GetString(_abNameBuf, 0, z >= 0 ? z : 260);
                 if (!name.Contains("CPU temperature", StringComparison.OrdinalIgnoreCase)) continue;
 
                 // szSrcName(260) + szSrcUnits(260) + szLocalizedName(260) + szLocalizedUnits(260) + szRecommendedFormat(260) = 1300

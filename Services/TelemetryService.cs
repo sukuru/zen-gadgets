@@ -58,15 +58,32 @@ public sealed class TelemetryService : IDisposable
     private readonly Queue<double> _netDownHist = new(HistoryCapacity);
     private readonly Queue<double> _netUpHist = new(HistoryCapacity);
 
+    // Cached slow-changing readings (reduces background polling overhead)
+    private double? _cachedCpuTempC;
+    private string? _cachedCpuTempSource;
+    private DateTime _lastCpuTempUtc = DateTime.MinValue;
+    private bool _cachedHasBattery;
+    private int _cachedBatteryPct;
+    private bool _cachedIsCharging;
+    private DateTime _lastBatteryUtc = DateTime.MinValue;
+    private DateTime _lastFastProcCountUtc = DateTime.MinValue;
+
     // Loop
     private CancellationTokenSource? _cts;
     private Task? _loopTask;
     private volatile int _intervalMs = 1000;
     private volatile bool _collectProcesses;
+    private volatile bool _includeSparklineArrays;
     private readonly object _sampleLock = new();
 
     public SystemSnapshot? Latest { get; private set; }
     public event Action<SystemSnapshot>? SnapshotUpdated;
+
+    public bool IncludeSparklineArrays
+    {
+        get => _includeSparklineArrays;
+        set => _includeSparklineArrays = value;
+    }
 
     public bool CollectTopProcesses
     {
@@ -74,6 +91,7 @@ public sealed class TelemetryService : IDisposable
         set
         {
             _collectProcesses = value;
+            _includeSparklineArrays = value;
             if (value) _lastProcScan = DateTime.MinValue;
         }
     }
@@ -155,7 +173,14 @@ public sealed class TelemetryService : IDisposable
             double cpuGhz = cpuPerfPct > 1.0 && _cpuBaseMhz > 0
                 ? (_cpuBaseMhz * (cpuPerfPct / 100.0)) / 1000.0
                 : _cpuBaseMhz / 1000.0;
-            var (cpuTempC, cpuTempSource) = _cpuTemp.Read();
+
+            double tempIntervalSec = _collectProcesses ? 1.0 : 3.0;
+            if ((utcNow - _lastCpuTempUtc).TotalSeconds >= tempIntervalSec)
+            {
+                (_cachedCpuTempC, _cachedCpuTempSource) = _cpuTemp.Read();
+                _lastCpuTempUtc = utcNow;
+            }
+            var (cpuTempC, cpuTempSource) = (_cachedCpuTempC, _cachedCpuTempSource);
 
             // 2. Memory
             var mem = new Win32Native.MEMORYSTATUSEX { dwLength = (uint)System.Runtime.InteropServices.Marshal.SizeOf<Win32Native.MEMORYSTATUSEX>() };
@@ -188,32 +213,44 @@ public sealed class TelemetryService : IDisposable
             // 5. Network
             var (adapterName, netDownBps, netUpBps) = ReadNetwork(utcNow);
 
-            // 6. Battery
-            var pwr = SystemInformation.PowerStatus;
-            bool hasBattery = (pwr.BatteryChargeStatus & BatteryChargeStatus.NoSystemBattery) == 0
-                              && (pwr.BatteryChargeStatus & BatteryChargeStatus.Unknown) == 0;
-            int batteryPct = hasBattery ? (int)Math.Round(Math.Clamp(pwr.BatteryLifePercent * 100f, 0, 100)) : 0;
-            bool isCharging = hasBattery && pwr.PowerLineStatus == PowerLineStatus.Online;
+            // 6. Battery (cached every 15s)
+            if ((utcNow - _lastBatteryUtc).TotalSeconds >= 15)
+            {
+                var pwr = SystemInformation.PowerStatus;
+                _cachedHasBattery = (pwr.BatteryChargeStatus & BatteryChargeStatus.NoSystemBattery) == 0
+                                    && (pwr.BatteryChargeStatus & BatteryChargeStatus.Unknown) == 0;
+                _cachedBatteryPct = _cachedHasBattery ? (int)Math.Round(Math.Clamp(pwr.BatteryLifePercent * 100f, 0, 100)) : 0;
+                _cachedIsCharging = _cachedHasBattery && pwr.PowerLineStatus == PowerLineStatus.Online;
+                _lastBatteryUtc = utcNow;
+            }
+            bool hasBattery = _cachedHasBattery;
+            int batteryPct = _cachedBatteryPct;
+            bool isCharging = _cachedIsCharging;
 
-            // 7. Processes (only while visible)
+            // 7. Processes (only enumerate heavy Process[] while Dashboard/Pulse is visible; otherwise 0-alloc Win32 K32GetPerformanceInfo)
             double procInterval = _cachedTopCpu.Count == 0 || _cachedTopCpu.All(p => p.CpuPercent == 0) ? 0.85 : 1.8;
             if (_collectProcesses && (utcNow - _lastProcScan).TotalSeconds >= procInterval)
             {
                 UpdateTopProcesses(utcNow);
                 _lastProcScan = utcNow;
+                _lastFastProcCountUtc = utcNow;
             }
-            else if (_cachedProcCount == 0)
+            else if (_cachedProcCount == 0 || (utcNow - _lastFastProcCountUtc).TotalSeconds >= 5)
             {
-                try { _cachedProcCount = Process.GetProcesses().Length; } catch { }
+                int fastCnt = Win32Native.GetSystemProcessCount();
+                if (fastCnt > 0) _cachedProcCount = fastCnt;
+                _lastFastProcCountUtc = utcNow;
             }
 
-            // 8. History
+            // 8. History (always record into ring buffer; only allocate double[] copies when sparkline views are open!)
             Enqueue(_cpuHist, cpuPct);
             Enqueue(_memHist, memPct);
             Enqueue(_gpuHist, gpu.Available ? gpu.UtilizationPercent : 0);
             Enqueue(_diskHist, diskActive);
             Enqueue(_netDownHist, netDownBps / 1024.0);
             Enqueue(_netUpHist, netUpBps / 1024.0);
+
+            bool copyArrays = _includeSparklineArrays || _collectProcesses;
 
             return new SystemSnapshot
             {
@@ -262,14 +299,32 @@ public sealed class TelemetryService : IDisposable
                 TopCpuProcesses = _cachedTopCpu,
                 TopMemoryProcesses = _cachedTopMem,
 
-                CpuHistory = _cpuHist.ToArray(),
-                MemoryHistory = _memHist.ToArray(),
-                GpuHistory = _gpuHist.ToArray(),
-                DiskHistory = _diskHist.ToArray(),
-                NetDownHistoryKb = _netDownHist.ToArray(),
-                NetUpHistoryKb = _netUpHist.ToArray()
+                CpuHistory = copyArrays ? _cpuHist.ToArray() : Array.Empty<double>(),
+                MemoryHistory = copyArrays ? _memHist.ToArray() : Array.Empty<double>(),
+                GpuHistory = copyArrays ? _gpuHist.ToArray() : Array.Empty<double>(),
+                DiskHistory = copyArrays ? _diskHist.ToArray() : Array.Empty<double>(),
+                NetDownHistoryKb = copyArrays ? _netDownHist.ToArray() : Array.Empty<double>(),
+                NetUpHistoryKb = copyArrays ? _netUpHist.ToArray() : Array.Empty<double>()
             };
         }
+    }
+
+    public SystemSnapshot? GetLatestWithHistory()
+    {
+        lock (_sampleLock)
+        {
+            if (Latest == null) return null;
+            if (Latest.CpuHistory.Length > 0) return Latest;
+            return SampleOnceWithHistoryUnlocked();
+        }
+    }
+
+    private SystemSnapshot SampleOnceWithHistoryUnlocked()
+    {
+        bool prev = _includeSparklineArrays;
+        _includeSparklineArrays = true;
+        try { Latest = SampleOnce(); return Latest; }
+        finally { _includeSparklineArrays = prev; }
     }
 
     private static (string Name, double BaseMhz) ReadCpuStaticInfo()

@@ -60,8 +60,8 @@
 
 ## ダウンロード & 使い方（インストール不要）
 
-1. 右側の **[Releases](../../releases/latest)** から最新の `ZenGadgets_v3.0.0_win-x64.zip`（ランタイム同梱版・事前導入不要）をダウンロードして展開します。
-   - ※ `.NET 8 Desktop Runtime` 導入済み PC なら超軽量版 `ZenGadgets-v3.0.0-lite.exe`（約 1 MB）も利用できます。
+1. 右側の **[Releases](../../releases/latest)** から最新の `ZenGadgets_v3.0.1_win-x64.zip`（ランタイム同梱版・事前導入不要）をダウンロードして展開します。
+   - ※ `.NET 8 Desktop Runtime` 導入済み PC なら超軽量版 `ZenGadgets-v3.0.1-lite.exe`（約 1 MB）も利用できます。
 2. `ZenGadgets.exe` をダブルクリックして起動します。
 
 ### AI エージェント / スクリプト向け CLI（`--json` 対応）

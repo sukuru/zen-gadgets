@@ -35,10 +35,12 @@ public partial class ZenHubWindow : Window
     private readonly ZenAwakeService _awakeService;
     private readonly ZenClipService _clipService;
     private readonly ZenScreenService _screenService;
-    private readonly ZenLaunchService _launchService;
-    private readonly ZenNoteService _noteService;
-    private readonly ZenColorService _colorService;
-    private readonly ZenTimerService _timerService;
+    private readonly Func<ZenLaunchService> _getLaunchService;
+    private readonly Func<ZenNoteService> _getNoteService;
+    private readonly Func<ZenColorService> _getColorService;
+    private readonly Func<ZenTimerService> _getTimerService;
+    private readonly Dictionary<string, ContentControl> _gadgetPages;
+    private readonly List<string> _recentGadgetTabs = new(3);
     private string _latestReleaseUrl = GitHubUpdateChecker.ReleasesWebUrl;
     private bool _suppressSlider;
     private bool _hubProcSortByMemory;
@@ -86,6 +88,12 @@ public partial class ZenHubWindow : Window
     private static readonly SolidColorBrush AwakeBadgeOnBg = Freeze(Color.FromArgb(40, 52, 211, 153));
     private static readonly SolidColorBrush AwakeBadgeOffBg = Freeze(Color.FromRgb(30, 41, 59));
     private static readonly SolidColorBrush DividerBrush = Freeze(Color.FromRgb(30, 41, 59));
+    private static readonly SolidColorBrush HealthHighBg = Freeze(Color.FromArgb(40, 248, 113, 113));
+    private static readonly SolidColorBrush HealthHighBorder = Freeze(Color.FromArgb(120, 248, 113, 113));
+    private static readonly SolidColorBrush HealthWarnBg = Freeze(Color.FromArgb(40, 251, 191, 36));
+    private static readonly SolidColorBrush HealthWarnBorder = Freeze(Color.FromArgb(120, 251, 191, 36));
+    private static readonly SolidColorBrush HealthOkBg = Freeze(Color.FromArgb(36, 52, 211, 153));
+    private static readonly SolidColorBrush HealthOkBorder = Freeze(Color.FromArgb(110, 52, 211, 153));
 
     private sealed class HubDriveRowVm
     {
@@ -132,20 +140,41 @@ public partial class ZenHubWindow : Window
         ZenAwakeService awakeService,
         ZenClipService clipService,
         ZenScreenService screenService,
-        ZenLaunchService launchService,
-        ZenNoteService noteService,
-        ZenColorService colorService,
-        ZenTimerService timerService)
+        Func<ZenLaunchService> getLaunchService,
+        Func<ZenNoteService> getNoteService,
+        Func<ZenColorService> getColorService,
+        Func<ZenTimerService> getTimerService)
     {
         InitializeComponent();
         _settingsService = settingsService;
         _awakeService = awakeService;
         _clipService = clipService;
         _screenService = screenService;
-        _launchService = launchService;
-        _noteService = noteService;
-        _colorService = colorService;
-        _timerService = timerService;
+        _getLaunchService = getLaunchService;
+        _getNoteService = getNoteService;
+        _getColorService = getColorService;
+        _getTimerService = getTimerService;
+
+        _gadgetPages = new Dictionary<string, ContentControl>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Launch"] = PageLaunch,
+            ["Tidy"] = PageTidy,
+            ["Eject"] = PageEject,
+            ["Clean"] = PageClean,
+            ["Awake"] = PageAwake,
+            ["Clip"] = PageClip,
+            ["Screen"] = PageScreen,
+            ["Pin"] = PagePin,
+            ["Audio"] = PageAudio,
+            ["Note"] = PageNote,
+            ["Snap"] = PageSnap,
+            ["Rename"] = PageRename,
+            ["Color"] = PageColor,
+            ["Ocr"] = PageOcr,
+            ["Timer"] = PageTimer,
+            ["Net"] = PageNet,
+            ["Qr"] = PageQr
+        };
 
         _navButtons = new Dictionary<string, System.Windows.Controls.Button>
         {
@@ -199,7 +228,12 @@ public partial class ZenHubWindow : Window
         };
 
         _awakeService.StateChanged += OnAwakeChanged;
-        Closed += (_, _) => _awakeService.StateChanged -= OnAwakeChanged;
+        Closed += (_, _) =>
+        {
+            _awakeService.StateChanged -= OnAwakeChanged;
+            foreach (var cc in _gadgetPages.Values) cc.Content = null;
+            _recentGadgetTabs.Clear();
+        };
 
         SyncSettingsUi(settingsService.Current);
         RefreshAwakeBadge();
@@ -243,9 +277,9 @@ public partial class ZenHubWindow : Window
         PageQr.Visibility = tab == "Qr" ? Visibility.Visible : Visibility.Collapsed;
         PageSettings.Visibility = tab == "Settings" ? Visibility.Visible : Visibility.Collapsed;
 
-        // Lazy-instantiate each gadget ONLY when first opened
+        // Lazy-instantiate each gadget ONLY when opened, and keep at most 2 recent gadget pages mounted (LRU-2)
         if (tab == "Launch" && PageLaunch.Content == null)
-            PageLaunch.Content = new ZenLaunchView(_launchService);
+            PageLaunch.Content = new ZenLaunchView(_getLaunchService());
         else if (tab == "Tidy" && PageTidy.Content == null)
             PageTidy.Content = new FileTidyView(_settingsService);
         else if (tab == "Eject" && PageEject.Content == null)
@@ -263,21 +297,34 @@ public partial class ZenHubWindow : Window
         else if (tab == "Audio" && PageAudio.Content == null)
             PageAudio.Content = new ZenAudioView();
         else if (tab == "Note" && PageNote.Content == null)
-            PageNote.Content = new ZenNoteView(_noteService);
+            PageNote.Content = new ZenNoteView(_getNoteService());
         else if (tab == "Snap" && PageSnap.Content == null)
             PageSnap.Content = new ZenSnapView();
         else if (tab == "Rename" && PageRename.Content == null)
             PageRename.Content = new ZenRenameView();
         else if (tab == "Color" && PageColor.Content == null)
-            PageColor.Content = new ZenColorView(_colorService);
+            PageColor.Content = new ZenColorView(_getColorService());
         else if (tab == "Ocr" && PageOcr.Content == null)
             PageOcr.Content = new ZenOcrView();
         else if (tab == "Timer" && PageTimer.Content == null)
-            PageTimer.Content = new ZenTimerView(_timerService);
+            PageTimer.Content = new ZenTimerView(_getTimerService());
         else if (tab == "Net" && PageNet.Content == null)
             PageNet.Content = new ZenNetView();
         else if (tab == "Qr" && PageQr.Content == null)
             PageQr.Content = new ZenQrView();
+
+        if (_gadgetPages.ContainsKey(tab))
+        {
+            _recentGadgetTabs.RemoveAll(t => t.Equals(tab, StringComparison.OrdinalIgnoreCase));
+            _recentGadgetTabs.Add(tab);
+            while (_recentGadgetTabs.Count > 2)
+            {
+                string evicted = _recentGadgetTabs[0];
+                _recentGadgetTabs.RemoveAt(0);
+                if (_gadgetPages.TryGetValue(evicted, out var oldPage))
+                    oldPage.Content = null;
+            }
+        }
 
         SetNav(NavHome, tab == "Home");
         SetNav(NavPulse, tab == "Pulse");
@@ -553,20 +600,20 @@ public partial class ZenHubWindow : Window
         if (snap.HealthLabel == "高負荷")
         {
             TxtHubHealth.Foreground = BrushRed;
-            HubHealthBadge.Background = Freeze(Color.FromArgb(40, 248, 113, 113));
-            HubHealthBadge.BorderBrush = Freeze(Color.FromArgb(120, 248, 113, 113));
+            HubHealthBadge.Background = HealthHighBg;
+            HubHealthBadge.BorderBrush = HealthHighBorder;
         }
         else if (snap.HealthLabel == "やや高負荷")
         {
             TxtHubHealth.Foreground = BrushAmber;
-            HubHealthBadge.Background = Freeze(Color.FromArgb(40, 251, 191, 36));
-            HubHealthBadge.BorderBrush = Freeze(Color.FromArgb(120, 251, 191, 36));
+            HubHealthBadge.Background = HealthWarnBg;
+            HubHealthBadge.BorderBrush = HealthWarnBorder;
         }
         else
         {
             TxtHubHealth.Foreground = BrushGreen;
-            HubHealthBadge.Background = Freeze(Color.FromArgb(36, 52, 211, 153));
-            HubHealthBadge.BorderBrush = Freeze(Color.FromArgb(110, 52, 211, 153));
+            HubHealthBadge.Background = HealthOkBg;
+            HubHealthBadge.BorderBrush = HealthOkBorder;
         }
 
         if (snap.HasBattery)
@@ -790,7 +837,7 @@ public partial class ZenHubWindow : Window
         TxtUpdateStatus.Foreground = NavInactiveFg;
         TxtUpdateStatus.Text = "GitHub Releases を確認中…";
 
-        var res = await GitHubUpdateChecker.CheckLatestAsync("3.0.0");
+        var res = await GitHubUpdateChecker.CheckLatestAsync("3.0.1");
         _latestReleaseUrl = res.ReleaseUrl;
         TxtUpdateStatus.Text = res.Message;
         TxtUpdateStatus.Foreground = res.HasUpdate ? BrushAmber : (res.Success ? BrushGreen : BrushRed);
