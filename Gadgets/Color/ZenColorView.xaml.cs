@@ -27,14 +27,13 @@ public partial class ZenColorView : UserControl
 
     public ZenColorView(ZenColorService service)
     {
+        _suppress = true;
         InitializeComponent();
+        _suppress = false;
         _service = service;
         _service.HistoryChanged += OnHistoryChanged;
-        Loaded += (_, _) =>
-        {
-            ApplyRgb(_r, _g, _b, updateHexBox: true);
-            RefreshHistory();
-        };
+        ApplyRgb(_r, _g, _b, updateHexBox: true);
+        Loaded += (_, _) => RefreshHistory();
         Unloaded += (_, _) => _service.HistoryChanged -= OnHistoryChanged;
     }
 
@@ -53,6 +52,10 @@ public partial class ZenColorView : UserControl
 
     public void ApplyRgb(byte r, byte g, byte b, bool updateHexBox)
     {
+        if (ActiveSwatch == null || SldR == null || SldG == null || SldB == null ||
+            TxtR == null || TxtG == null || TxtB == null || BtnCopyHex == null)
+            return;
+
         _r = r; _g = g; _b = b;
         _suppress = true;
         ActiveSwatch.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));

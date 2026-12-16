@@ -37,7 +37,7 @@ public static class ZenCliHandler
         "help", "--help", "-h", "version", "--version",
         "status", "launch", "tidy", "eject", "clean", "awake", "clip", "screen",
         "pin", "audio", "note", "snap", "rename",
-        "color", "ocr", "timer", "net", "qr", "backup", "update", "gadgets"
+        "color", "ocr", "timer", "net", "qr", "backup", "update", "gadgets", "selftest"
     };
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -74,7 +74,7 @@ public static class ZenCliHandler
             return cmd switch
             {
                 "help" or "--help" or "-h" => HandleHelp(json),
-                "version" or "--version" => PrintOk(json, new { version = "3.0.1", product = "Zen Gadgets" }, "Zen Gadgets 3.0.1"),
+                "version" or "--version" => PrintOk(json, new { version = "3.0.2", product = "Zen Gadgets" }, "Zen Gadgets 3.0.2"),
                 "status" => HandleStatus(json),
                 "launch" => HandleLaunch(rest, json),
                 "eject" => HandleEject(rest, json),
@@ -96,6 +96,7 @@ public static class ZenCliHandler
                 "backup" => HandleBackup(rest, json),
                 "update" => HandleUpdate(rest, json),
                 "gadgets" => HandleGadgets(rest, json),
+                "selftest" => HandleSelfTest(json),
                 _ => PrintError(json, $"Unknown command: {cmd}")
             };
         }
@@ -1031,10 +1032,42 @@ public static class ZenCliHandler
     // ==================== update ====================
     private static int HandleUpdate(string[] args, bool json)
     {
-        var res = GitHubUpdateChecker.CheckLatestAsync("3.0.1").GetAwaiter().GetResult();
+        var res = GitHubUpdateChecker.CheckLatestAsync("3.0.2").GetAwaiter().GetResult();
         return res.Success
             ? PrintOk(json, res, res.Message)
             : PrintError(json, res.Message, res);
+    }
+
+    // ==================== selftest (instantiates all 18 tabs & views) ====================
+    private static int HandleSelfTest(bool json)
+    {
+        var settings = new ZenSettingsService();
+        settings.Load();
+        using var awake = new ZenGadgets.Gadgets.Awake.ZenAwakeService(true);
+        using var clip = new ZenClipService(settings.DataDirectory, enabled: false);
+        using var screen = new ZenScreenService(settings);
+        var launch = new ZenLaunchService(settings.DataDirectory);
+        var note = new ZenNoteService();
+        var color = new ZenColorService();
+        using var timer = new ZenGadgets.Gadgets.FocusTimer.ZenTimerService();
+
+        var hub = new ZenGadgets.Views.ZenHubWindow(
+            settings, awake, clip, screen,
+            () => launch, () => note, () => color, () => timer);
+
+        string[] tabs =
+        {
+            "Home", "Pulse", "Launch", "Tidy", "Eject", "Clean", "Awake", "Clip", "Screen",
+            "Pin", "Audio", "Note", "Snap", "Rename", "Color", "Ocr", "Timer", "Net", "Qr", "Settings"
+        };
+        var passed = new List<string>();
+        foreach (string tab in tabs)
+        {
+            hub.SelectTab(tab);
+            passed.Add(tab);
+        }
+        hub.Close();
+        return PrintOk(json, new { verifiedCount = passed.Count, tabs = passed }, $"All {passed.Count} views instantiated cleanly.");
     }
 
     // ==================== gadgets (ON/OFF & Order) ====================
@@ -1107,8 +1140,8 @@ public static class ZenCliHandler
             "update check [--json]                            : Manually check GitHub Releases for updates",
             "gadgets list|enable|disable|order ... [--json]   : Manage gadget ON/OFF and display order"
         };
-        return PrintOk(json, new { product = "Zen Gadgets", version = "3.0.1", commands },
-            "Zen Gadgets v3.0.1 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
+        return PrintOk(json, new { product = "Zen Gadgets", version = "3.0.2", commands },
+            "Zen Gadgets v3.0.2 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
     }
 
     // ==================== IPC & Helpers ====================

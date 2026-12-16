@@ -32,7 +32,9 @@ public partial class ZenAudioView : UserControl
 
     public ZenAudioView()
     {
+        _suppressVol = true;
         InitializeComponent();
+        _suppressVol = false;
         RefreshAll();
     }
 
