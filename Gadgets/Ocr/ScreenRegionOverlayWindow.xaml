@@ -1,0 +1,35 @@
+<Window x:Class="ZenGadgets.Gadgets.Ocr.ScreenRegionOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="#4C090E18"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        Cursor="Cross"
+        MouseLeftButtonDown="Window_MouseDown"
+        MouseMove="Window_MouseMove"
+        MouseLeftButtonUp="Window_MouseUp"
+        MouseRightButtonDown="Window_RightClick"
+        KeyDown="Window_KeyDown">
+
+    <Canvas x:Name="OverlayCanvas">
+        <!-- Floating Hint Banner -->
+        <Border x:Name="Banner" Background="#EE0D1422" BorderBrush="#8838BDF8" BorderThickness="1"
+                CornerRadius="8" Padding="14,7" IsHitTestVisible="False">
+            <TextBlock Text="文字起こしする範囲をドラッグで選択してください（右クリック / ESC でキャンセル）"
+                       Foreground="#E2E8F0" FontSize="12.5" FontWeight="SemiBold"/>
+        </Border>
+
+        <!-- Selection Box -->
+        <Border x:Name="SelBox" Visibility="Collapsed" Background="#2238BDF8"
+                BorderBrush="#38BDF8" BorderThickness="2" IsHitTestVisible="False"/>
+
+        <!-- Size Badge -->
+        <Border x:Name="SizeBadge" Visibility="Collapsed" Background="#EE0D1422" BorderBrush="#38BDF8"
+                BorderThickness="1" CornerRadius="5" Padding="6,2" IsHitTestVisible="False">
+            <TextBlock x:Name="TxtDim" Text="0 × 0" Foreground="#38BDF8" FontFamily="Consolas" FontSize="10.5" FontWeight="Bold"/>
+        </Border>
+    </Canvas>
+</Window>

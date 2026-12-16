@@ -1,0 +1,130 @@
+<UserControl x:Class="ZenGadgets.Gadgets.ColorPicker.ZenColorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="Zen Color — 画面スポイト &amp; カラーコード変換" Foreground="#F8FAFC" FontSize="17" FontWeight="Bold"/>
+                <TextBlock Text="画面上のどこでも拡大ルーペで色を拾い、HEX / RGB / HSL / WPF 形式をワンクリックコピーできます。"
+                           Foreground="#94A3B8" FontSize="11.5" Margin="0,2,0,0"/>
+            </StackPanel>
+            <Button Style="{StaticResource PrimaryButtonStyle}" Content="画面から色を拾う（スポイト）" Padding="14,6"
+                    HorizontalAlignment="Right" VerticalAlignment="Center" Click="BtnPickScreen_Click"/>
+        </Grid>
+
+        <!-- Active Color Card -->
+        <Border Grid.Row="1" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}"
+                BorderThickness="1" CornerRadius="11" Padding="14,12" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="120"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Swatch Preview -->
+                <Border x:Name="ActiveSwatch" Grid.Column="0" Height="116" CornerRadius="10"
+                        Background="#38BDF8" BorderBrush="#5594A3B8" BorderThickness="1"/>
+
+                <!-- Code Copy & Sliders -->
+                <StackPanel Grid.Column="2">
+                    <WrapPanel Margin="0,0,0,10">
+                        <Button x:Name="BtnCopyHex" Style="{StaticResource PillToggleButtonStyle}" Content="#38BDF8" FontFamily="Consolas" Margin="0,0,6,6" Click="BtnCopyCode_Click"/>
+                        <Button x:Name="BtnCopyRgb" Style="{StaticResource PillToggleButtonStyle}" Content="rgb(56, 189, 248)" FontFamily="Consolas" Margin="0,0,6,6" Click="BtnCopyCode_Click"/>
+                        <Button x:Name="BtnCopyHsl" Style="{StaticResource PillToggleButtonStyle}" Content="hsl(198, 93%, 60%)" FontFamily="Consolas" Margin="0,0,6,6" Click="BtnCopyCode_Click"/>
+                        <Button x:Name="BtnCopyWpf" Style="{StaticResource PillToggleButtonStyle}" Content="#FF38BDF8" FontFamily="Consolas" Margin="0,0,6,6" Click="BtnCopyCode_Click"/>
+                    </WrapPanel>
+
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="110"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="HEX入力:" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="TxtHexInput" Grid.Column="1" Style="{StaticResource ZenTextBoxStyle}" Height="26" Text="#38BDF8" FontFamily="Consolas"
+                                 TextChanged="TxtHexInput_TextChanged"/>
+                        <Button Grid.Column="2" Style="{StaticResource PillToggleButtonStyle}" Content="履歴に保存" Margin="8,0,0,0" Click="BtnSaveCurrent_Click"/>
+                    </Grid>
+
+                    <!-- R / G / B Sliders -->
+                    <Grid Margin="0,2,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="20"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="34"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="R" Foreground="#F87171" FontWeight="Bold" FontSize="11" VerticalAlignment="Center"/>
+                        <Slider x:Name="SldR" Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="255" Value="56" ValueChanged="RgbSlider_Changed"/>
+                        <TextBlock x:Name="TxtR" Grid.Row="0" Grid.Column="2" Text="56" Foreground="#CBD5E1" FontSize="11" TextAlignment="Right" VerticalAlignment="Center"/>
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="G" Foreground="#34D399" FontWeight="Bold" FontSize="11" VerticalAlignment="Center"/>
+                        <Slider x:Name="SldG" Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="255" Value="189" ValueChanged="RgbSlider_Changed"/>
+                        <TextBlock x:Name="TxtG" Grid.Row="1" Grid.Column="2" Text="189" Foreground="#CBD5E1" FontSize="11" TextAlignment="Right" VerticalAlignment="Center"/>
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="B" Foreground="#38BDF8" FontWeight="Bold" FontSize="11" VerticalAlignment="Center"/>
+                        <Slider x:Name="SldB" Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="255" Value="248" ValueChanged="RgbSlider_Changed"/>
+                        <TextBlock x:Name="TxtB" Grid.Row="2" Grid.Column="2" Text="248" Foreground="#CBD5E1" FontSize="11" TextAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Palette History -->
+        <Border Grid.Row="2" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}"
+                BorderThickness="1" CornerRadius="11" Padding="12,10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0" Margin="0,0,0,8">
+                    <TextBlock Text="ピックアップ履歴（クリックで再読込＆HEXコピー）" Foreground="#94A3B8" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Button Style="{StaticResource DangerButtonStyle}" Content="履歴をクリア" HorizontalAlignment="Right" Padding="8,2.5" FontSize="10.5" Click="BtnClearHistory_Click"/>
+                </Grid>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="HistoryList">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,8,8" Cursor="Hand"
+                                        Tag="{Binding}" Click="HistorySwatch_Click">
+                                    <Border Background="#FF0F1726" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Padding="6" Width="98">
+                                        <StackPanel>
+                                            <Border Height="34" CornerRadius="5" Background="{Binding SwatchBrush}" Margin="0,0,0,5"/>
+                                            <TextBlock Text="{Binding Hex}" Foreground="#E2E8F0" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <!-- Status -->
+        <Border Grid.Row="3" Background="#121B2B" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                CornerRadius="8" Padding="10,6" Margin="0,8,0,0">
+            <TextBlock x:Name="TxtStatus" Text="各カラーコードボタンを押すとクリップボードにコピーされます。" Foreground="#94A3B8" FontSize="11"/>
+        </Border>
+    </Grid>
+</UserControl>

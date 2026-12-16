@@ -1,0 +1,64 @@
+<UserControl x:Class="ZenGadgets.Gadgets.Ocr.ZenOcrView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent"
+             AllowDrop="True" DragOver="Root_DragOver" Drop="Root_Drop">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="Zen OCR — 画面テキスト文字起こし（完全オフライン）" Foreground="#F8FAFC" FontSize="17" FontWeight="Bold"/>
+                <TextBlock Text="Windows 標準 OCR（日本語/英語対応）で画面の一部や画像ファイルから文字を抽出し、即クリップボードへコピーします。"
+                           Foreground="#94A3B8" FontSize="11.5" Margin="0,2,0,0"/>
+            </StackPanel>
+            <Button x:Name="BtnCapture" Style="{StaticResource PrimaryButtonStyle}" Content="範囲を選択して文字起こし" Padding="14,6"
+                    HorizontalAlignment="Right" VerticalAlignment="Center" Click="BtnCapture_Click"/>
+        </Grid>
+
+        <!-- Action Toolbar -->
+        <Border Grid.Row="1" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}"
+                BorderThickness="1" CornerRadius="10" Padding="11,8" Margin="0,0,0,10">
+            <Grid>
+                <WrapPanel VerticalAlignment="Center">
+                    <Button Style="{StaticResource PillToggleButtonStyle}" Content="画像ファイルから読取…" Margin="0,0,6,0" Click="BtnFromFile_Click"/>
+                    <Button Style="{StaticResource PillToggleButtonStyle}" Content="クリップボード画像から読取" Margin="0,0,12,0" Click="BtnFromClipboard_Click"/>
+                    <TextBlock Text="言語:" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="CmbLang" Style="{StaticResource ZenComboBoxStyle}" Width="145" SelectedIndex="0" Margin="0,0,12,0">
+                        <ComboBoxItem Content="自動（日本語優先）" Tag="auto"/>
+                        <ComboBoxItem Content="日本語 (ja)" Tag="ja"/>
+                        <ComboBoxItem Content="English (en-US)" Tag="en-US"/>
+                    </ComboBox>
+                    <CheckBox x:Name="ChkAutoCopy" Style="{StaticResource ZenCheckBoxStyle}" Content="抽出後に自動でコピー" IsChecked="True"/>
+                </WrapPanel>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button Style="{StaticResource PillToggleButtonStyle}" Content="コピー" Margin="0,0,6,0" Click="BtnCopy_Click"/>
+                    <Button Style="{StaticResource DangerButtonStyle}" Content="クリア" Click="BtnClear_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Result Text Area -->
+        <TextBox x:Name="TxtOutput" Grid.Row="2"
+                 Background="#FF0C1320" Foreground="#F1F5F9" CaretBrush="#38BDF8"
+                 BorderBrush="#2A3850" BorderThickness="1" Padding="12,10"
+                 FontFamily="Yu Gothic UI, Consolas, Meiryo" FontSize="13.5"
+                 AcceptsReturn="True" TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
+
+        <!-- Status -->
+        <Border Grid.Row="3" Background="#121B2B" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                CornerRadius="8" Padding="10,6" Margin="0,8,0,0">
+            <TextBlock x:Name="TxtStatus" Text="「範囲を選択して文字起こし」を押すか、ここに画像ファイルをドラッグ＆ドロップしてください。"
+                       Foreground="#94A3B8" FontSize="11"/>
+        </Border>
+    </Grid>
+</UserControl>

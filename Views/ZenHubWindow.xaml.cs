@@ -8,17 +8,24 @@ using ZenGadgets.Gadgets.Audio;
 using ZenGadgets.Gadgets.Awake;
 using ZenGadgets.Gadgets.Clean;
 using ZenGadgets.Gadgets.Clip;
+using ZenGadgets.Gadgets.ColorPicker;
 using ZenGadgets.Gadgets.Eject;
 using ZenGadgets.Gadgets.Launch;
+using ZenGadgets.Gadgets.Net;
 using ZenGadgets.Gadgets.Note;
+using ZenGadgets.Gadgets.Ocr;
 using ZenGadgets.Gadgets.Pin;
+using ZenGadgets.Gadgets.Qr;
 using ZenGadgets.Gadgets.Rename;
 using ZenGadgets.Gadgets.Screen;
 using ZenGadgets.Gadgets.Snap;
+using ZenGadgets.Gadgets.FocusTimer;
 using ZenGadgets.Models;
 using ZenGadgets.Services;
 using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
+using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
+using SaveFileDialog = Microsoft.Win32.SaveFileDialog;
 
 namespace ZenGadgets.Views;
 
@@ -30,6 +37,8 @@ public partial class ZenHubWindow : Window
     private readonly ZenScreenService _screenService;
     private readonly ZenLaunchService _launchService;
     private readonly ZenNoteService _noteService;
+    private readonly ZenColorService _colorService;
+    private readonly ZenTimerService _timerService;
     private string _latestReleaseUrl = GitHubUpdateChecker.ReleasesWebUrl;
     private bool _suppressSlider;
     private bool _hubProcSortByMemory;
@@ -39,6 +48,7 @@ public partial class ZenHubWindow : Window
 
     private readonly Dictionary<string, System.Windows.Controls.Button> _navButtons;
     private readonly Dictionary<string, Border> _homeCards;
+    private readonly TextBlock[] _sidebarSubtitles;
 
     public event Action? OpenPulseFlyoutRequested;
     public event Action<bool>? PulseVisibilityChanged;
@@ -52,6 +62,9 @@ public partial class ZenHubWindow : Window
     public event Action<WidgetLayoutMode>? WidgetLayoutChanged;
     public event Action<double>? WidgetOpacityChanged;
     public event Action<bool>? AutoStartChanged;
+    public event Action? HotkeysConfigChanged;
+    public event Action? ConfigRestored;
+    public event Action? OpenPaletteRequested;
     public event Action? ExitRequested;
 
     private static readonly SolidColorBrush NavActiveBg = Freeze(Color.FromArgb(40, 56, 189, 248));
@@ -106,7 +119,12 @@ public partial class ZenHubWindow : Window
         ["audio"] = ("Zen Audio", "オーディオ", Color.FromRgb(52, 211, 153), "再生デバイスを1クリック切替＆マスター音量・ミュート操作"),
         ["note"] = ("Zen Note", "メモ帳", Color.FromRgb(251, 191, 36), "複数タブの軽量自動保存メモ帳（検索・ピン留め・書き出し対応）"),
         ["snap"] = ("Zen Snap", "画像処理", Color.FromRgb(167, 139, 250), "画像の一括リサイズ・圧縮・EXIF/GPS位置情報の完全削除"),
-        ["rename"] = ("Zen Rename", "一括処理", Color.FromRgb(251, 113, 133), "置換・正規表現・連番・日付付与による安全な一括リネーム＆Undo")
+        ["rename"] = ("Zen Rename", "一括処理", Color.FromRgb(251, 113, 133), "置換・正規表現・連番・日付付与による安全な一括リネーム＆Undo"),
+        ["color"] = ("Zen Color", "デザイン", Color.FromRgb(56, 189, 248), "画面スポイト拡大ルーペ＆ HEX / RGB / HSL カラー変換"),
+        ["ocr"] = ("Zen OCR", "文字認識", Color.FromRgb(52, 211, 153), "画面範囲選択＆ Windows 標準オフライン OCR（日本語/英語対応）"),
+        ["timer"] = ("Zen Timer", "時間管理", Color.FromRgb(251, 191, 36), "ポモドーロ 25分/5分・プリセットタイマー・ストップウォッチ"),
+        ["net"] = ("Zen Net", "ネットワーク", Color.FromRgb(96, 165, 250), "使用中ポート特定＆終了・IP 情報・Wake-on-LAN 遠隔起動"),
+        ["qr"] = ("Zen QR", "ユーティリティ", Color.FromRgb(167, 139, 250), "URL・テキスト・Wi-Fi 接続情報の完全オフライン QR コード生成")
     };
 
     public ZenHubWindow(
@@ -115,7 +133,9 @@ public partial class ZenHubWindow : Window
         ZenClipService clipService,
         ZenScreenService screenService,
         ZenLaunchService launchService,
-        ZenNoteService noteService)
+        ZenNoteService noteService,
+        ZenColorService colorService,
+        ZenTimerService timerService)
     {
         InitializeComponent();
         _settingsService = settingsService;
@@ -124,6 +144,8 @@ public partial class ZenHubWindow : Window
         _screenService = screenService;
         _launchService = launchService;
         _noteService = noteService;
+        _colorService = colorService;
+        _timerService = timerService;
 
         _navButtons = new Dictionary<string, System.Windows.Controls.Button>
         {
@@ -139,7 +161,12 @@ public partial class ZenHubWindow : Window
             ["audio"] = NavAudio,
             ["note"] = NavNote,
             ["snap"] = NavSnap,
-            ["rename"] = NavRename
+            ["rename"] = NavRename,
+            ["color"] = NavColor,
+            ["ocr"] = NavOcr,
+            ["timer"] = NavTimer,
+            ["net"] = NavNet,
+            ["qr"] = NavQr
         };
 
         _homeCards = new Dictionary<string, Border>
@@ -156,7 +183,19 @@ public partial class ZenHubWindow : Window
             ["audio"] = CardHomeAudio,
             ["note"] = CardHomeNote,
             ["snap"] = CardHomeSnap,
-            ["rename"] = CardHomeRename
+            ["rename"] = CardHomeRename,
+            ["color"] = CardHomeColor,
+            ["ocr"] = CardHomeOcr,
+            ["timer"] = CardHomeTimer,
+            ["net"] = CardHomeNet,
+            ["qr"] = CardHomeQr
+        };
+
+        _sidebarSubtitles = new[]
+        {
+            SubNavPulse, SubNavLaunch, SubNavTidy, SubNavEject, SubNavClean, SubNavAwake,
+            SubNavClip, SubNavScreen, SubNavPin, SubNavAudio, SubNavNote, SubNavSnap, SubNavRename,
+            SubNavColor, SubNavOcr, SubNavTimer, SubNavNet, SubNavQr
         };
 
         _awakeService.StateChanged += OnAwakeChanged;
@@ -197,6 +236,11 @@ public partial class ZenHubWindow : Window
         PageNote.Visibility = tab == "Note" ? Visibility.Visible : Visibility.Collapsed;
         PageSnap.Visibility = tab == "Snap" ? Visibility.Visible : Visibility.Collapsed;
         PageRename.Visibility = tab == "Rename" ? Visibility.Visible : Visibility.Collapsed;
+        PageColor.Visibility = tab == "Color" ? Visibility.Visible : Visibility.Collapsed;
+        PageOcr.Visibility = tab == "Ocr" ? Visibility.Visible : Visibility.Collapsed;
+        PageTimer.Visibility = tab == "Timer" ? Visibility.Visible : Visibility.Collapsed;
+        PageNet.Visibility = tab == "Net" ? Visibility.Visible : Visibility.Collapsed;
+        PageQr.Visibility = tab == "Qr" ? Visibility.Visible : Visibility.Collapsed;
         PageSettings.Visibility = tab == "Settings" ? Visibility.Visible : Visibility.Collapsed;
 
         // Lazy-instantiate each gadget ONLY when first opened
@@ -224,6 +268,16 @@ public partial class ZenHubWindow : Window
             PageSnap.Content = new ZenSnapView();
         else if (tab == "Rename" && PageRename.Content == null)
             PageRename.Content = new ZenRenameView();
+        else if (tab == "Color" && PageColor.Content == null)
+            PageColor.Content = new ZenColorView(_colorService);
+        else if (tab == "Ocr" && PageOcr.Content == null)
+            PageOcr.Content = new ZenOcrView();
+        else if (tab == "Timer" && PageTimer.Content == null)
+            PageTimer.Content = new ZenTimerView(_timerService);
+        else if (tab == "Net" && PageNet.Content == null)
+            PageNet.Content = new ZenNetView();
+        else if (tab == "Qr" && PageQr.Content == null)
+            PageQr.Content = new ZenQrView();
 
         SetNav(NavHome, tab == "Home");
         SetNav(NavPulse, tab == "Pulse");
@@ -239,6 +293,11 @@ public partial class ZenHubWindow : Window
         SetNav(NavNote, tab == "Note");
         SetNav(NavSnap, tab == "Snap");
         SetNav(NavRename, tab == "Rename");
+        SetNav(NavColor, tab == "Color");
+        SetNav(NavOcr, tab == "Ocr");
+        SetNav(NavTimer, tab == "Timer");
+        SetNav(NavNet, tab == "Net");
+        SetNav(NavQr, tab == "Qr");
         SetNav(NavSettings, tab == "Settings");
 
         PulseVisibilityChanged?.Invoke(tab == "Pulse");
@@ -305,6 +364,11 @@ public partial class ZenHubWindow : Window
         if (!s.IsGadgetEnabled("note")) PageNote.Content = null;
         if (!s.IsGadgetEnabled("snap")) PageSnap.Content = null;
         if (!s.IsGadgetEnabled("rename")) PageRename.Content = null;
+        if (!s.IsGadgetEnabled("color")) PageColor.Content = null;
+        if (!s.IsGadgetEnabled("ocr")) PageOcr.Content = null;
+        if (!s.IsGadgetEnabled("timer")) PageTimer.Content = null;
+        if (!s.IsGadgetEnabled("net")) PageNet.Content = null;
+        if (!s.IsGadgetEnabled("qr")) PageQr.Content = null;
 
         // 2. Rebuild Settings Gadget Manager rows in custom order with Up/Down + Toggle
         RebuildGadgetManagerRows(s, order);
@@ -337,6 +401,42 @@ public partial class ZenHubWindow : Window
         TxtAlertGpu.Text = s.AlertGpuTempC.ToString();
         TxtAlertCpu.Text = s.AlertCpuTempC.ToString();
         TxtAlertDisk.Text = s.AlertDiskFreePercent.ToString();
+
+        ChkHotkeys.IsChecked = s.HotkeysEnabled;
+        TxtHkPalette.Text = s.HotkeyPalette;
+        TxtHkBlackout.Text = s.HotkeyBlackout;
+        TxtHkAudio.Text = s.HotkeyAudioCycle;
+        TxtHkClip.Text = s.HotkeyClip;
+        TxtHkOcr.Text = s.HotkeyOcr;
+        TxtHkColor.Text = s.HotkeyColor;
+
+        ApplySidebarSubtitles(s.ShowSidebarSubtitles);
+    }
+
+    private void ApplySidebarSubtitles(bool show)
+    {
+        var vis = show ? Visibility.Visible : Visibility.Collapsed;
+        var pad = show ? new Thickness(11, 6, 11, 6) : new Thickness(12, 8.5, 12, 8.5);
+        foreach (var tb in _sidebarSubtitles) tb.Visibility = vis;
+        foreach (var btn in _navButtons.Values) btn.Padding = pad;
+
+        ChkSidebarSubtitles.IsChecked = show;
+        BtnToggleSidebarSub.Content = show ? "概要 ON" : "概要 OFF";
+        SetPill(BtnToggleSidebarSub, show);
+    }
+
+    private void BtnToggleSidebarSub_Click(object sender, RoutedEventArgs e)
+    {
+        _settingsService.Current.ShowSidebarSubtitles = !_settingsService.Current.ShowSidebarSubtitles;
+        _settingsService.Save();
+        ApplySidebarSubtitles(_settingsService.Current.ShowSidebarSubtitles);
+    }
+
+    private void ChkSidebarSubtitles_Click(object sender, RoutedEventArgs e)
+    {
+        _settingsService.Current.ShowSidebarSubtitles = ChkSidebarSubtitles.IsChecked == true;
+        _settingsService.Save();
+        ApplySidebarSubtitles(_settingsService.Current.ShowSidebarSubtitles);
     }
 
     private void RebuildGadgetManagerRows(ZenSettings s, List<string> order)
@@ -690,13 +790,59 @@ public partial class ZenHubWindow : Window
         TxtUpdateStatus.Foreground = NavInactiveFg;
         TxtUpdateStatus.Text = "GitHub Releases を確認中…";
 
-        var res = await GitHubUpdateChecker.CheckLatestAsync("2.0.0");
+        var res = await GitHubUpdateChecker.CheckLatestAsync("3.0.0");
         _latestReleaseUrl = res.ReleaseUrl;
         TxtUpdateStatus.Text = res.Message;
         TxtUpdateStatus.Foreground = res.HasUpdate ? BrushAmber : (res.Success ? BrushGreen : BrushRed);
         BtnOpenRelease.Visibility = res.Success ? Visibility.Visible : Visibility.Collapsed;
         BtnCheckUpdate.IsEnabled = true;
     }
+
+    private void Hotkeys_SaveClick(object sender, RoutedEventArgs e)
+    {
+        var s = _settingsService.Current;
+        s.HotkeysEnabled = ChkHotkeys.IsChecked == true;
+        s.HotkeyPalette = (TxtHkPalette.Text ?? "").Trim();
+        s.HotkeyBlackout = (TxtHkBlackout.Text ?? "").Trim();
+        s.HotkeyAudioCycle = (TxtHkAudio.Text ?? "").Trim();
+        s.HotkeyClip = (TxtHkClip.Text ?? "").Trim();
+        s.HotkeyOcr = (TxtHkOcr.Text ?? "").Trim();
+        s.HotkeyColor = (TxtHkColor.Text ?? "").Trim();
+        _settingsService.Save();
+        HotkeysConfigChanged?.Invoke();
+        TxtHotkeysSaved.Text = s.HotkeysEnabled ? "ホットキーを適用しました" : "グローバルホットキーを OFF にしました";
+    }
+
+    private void BtnExportBackup_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog
+        {
+            FileName = $"ZenGadgets_Backup_{DateTime.Now:yyyyMMdd}.json",
+            Filter = "Zen Gadgets バックアップ (*.json)|*.json",
+            DefaultExt = ".json"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            var (_, _, msg) = ConfigBackupService.ExportToFile(_settingsService.DataDirectory, dlg.FileName);
+            TxtBackupStatus.Text = msg;
+        }
+    }
+
+    private void BtnImportBackup_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Filter = "Zen Gadgets バックアップ (*.json)|*.json|すべてのファイル (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            var (ok, _, msg) = ConfigBackupService.ImportFromFile(_settingsService.DataDirectory, dlg.FileName);
+            TxtBackupStatus.Text = msg;
+            if (ok) ConfigRestored?.Invoke();
+        }
+    }
+
+    private void BtnTitlePalette_Click(object sender, RoutedEventArgs e) => OpenPaletteRequested?.Invoke();
 
     private void BtnOpenRelease_Click(object sender, RoutedEventArgs e)
     {

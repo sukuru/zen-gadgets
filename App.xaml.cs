@@ -9,18 +9,24 @@ using ZenGadgets.Gadgets.Audio;
 using ZenGadgets.Gadgets.Awake;
 using ZenGadgets.Gadgets.Clean;
 using ZenGadgets.Gadgets.Clip;
+using ZenGadgets.Gadgets.ColorPicker;
 using ZenGadgets.Gadgets.Eject;
 using ZenGadgets.Gadgets.Launch;
+using ZenGadgets.Gadgets.Net;
 using ZenGadgets.Gadgets.Note;
+using ZenGadgets.Gadgets.Ocr;
 using ZenGadgets.Gadgets.Pin;
+using ZenGadgets.Gadgets.Qr;
 using ZenGadgets.Gadgets.Rename;
 using ZenGadgets.Gadgets.Screen;
 using ZenGadgets.Gadgets.Snap;
+using ZenGadgets.Gadgets.FocusTimer;
 using ZenGadgets.Models;
 using ZenGadgets.Native;
 using ZenGadgets.Services;
 using ZenGadgets.Views;
 using Application = System.Windows.Application;
+using Clipboard = System.Windows.Clipboard;
 
 namespace ZenGadgets;
 
@@ -38,6 +44,9 @@ public partial class App : Application
     private ZenScreenService? _screenService;
     private ZenLaunchService? _launchService;
     private ZenNoteService? _noteService;
+    private ZenColorService? _colorService;
+    private ZenTimerService? _timerService;
+    private GlobalHotkeyService? _hotkeys;
     private WatchdogMonitor? _watchdog;
     private TrayIconService? _tray;
     private MiniWidgetWindow? _widget;
@@ -45,6 +54,7 @@ public partial class App : Application
     // Lazy windows
     private DashboardPopup? _dashboard;
     private ZenHubWindow? _hub;
+    private ZenPaletteWindow? _palette;
     private readonly Dictionary<string, StandaloneGadgetWindow> _standaloneWindows = new(StringComparer.OrdinalIgnoreCase);
 
     protected override void OnStartup(StartupEventArgs e)
@@ -81,11 +91,15 @@ public partial class App : Application
         _screenService = new ZenScreenService(_settingsService);
         _launchService = new ZenLaunchService(_settingsService.DataDirectory);
         _noteService = new ZenNoteService();
+        _colorService = new ZenColorService();
+        _timerService = new ZenTimerService();
+        _hotkeys = new GlobalHotkeyService();
         _watchdog = new WatchdogMonitor();
         _tray = new TrayIconService(settings);
         _widget = new MiniWidgetWindow(settings);
 
         WireCoreEvents(settings);
+        ApplyGlobalHotkeys(settings);
         _tray.UpdateLaunchItems(_launchService.Items);
         _tray.UpdateAudioDevices(ZenAudioEngine.GetPlaybackDevices());
         StartIpcServer();
@@ -110,6 +124,7 @@ public partial class App : Application
             string a = raw.Trim().ToLowerInvariant();
             if (a == "--minimized") return "minimized";
             if (a == "--hub") return "hub";
+            if (a == "--palette") return "palette";
             if (a == "--blackout") return "blackout";
             if (a is "--gadget=pulse" or "--gadget=pulsetray" or "--pulse" or "--pulsetray") return "pulse";
             if (a is "--gadget=launch" or "--launch") return "launch";
@@ -124,6 +139,11 @@ public partial class App : Application
             if (a is "--gadget=note" or "--note") return "note";
             if (a is "--gadget=snap" or "--snap") return "snap";
             if (a is "--gadget=rename" or "--rename") return "rename";
+            if (a is "--gadget=color" or "--color") return "color";
+            if (a is "--gadget=ocr" or "--ocr") return "ocr";
+            if (a is "--gadget=timer" or "--timer") return "timer";
+            if (a is "--gadget=net" or "--net") return "net";
+            if (a is "--gadget=qr" or "--qr") return "qr";
         }
         return "default";
     }
@@ -269,10 +289,40 @@ public partial class App : Application
             _noteService?.Reload();
             return "Notes reloaded";
         }
+        if (cmd == "reload-all")
+        {
+            ReloadAllServices();
+            return "All configs reloaded";
+        }
+        if (cmd.StartsWith("timer-start:", StringComparison.OrdinalIgnoreCase))
+        {
+            var parts = cmd["timer-start:".Length..].Split('|');
+            double mins = double.TryParse(parts[0], out double m) ? m : 3;
+            string lbl = parts.Length > 1 ? parts[1] : $"{mins:0.#}分タイマー";
+            _timerService?.StartCountdown(TimeSpan.FromMinutes(Math.Max(0.1, mins)), lbl);
+            return _timerService?.StatusSummary ?? "STARTED";
+        }
+        if (cmd == "timer-pomodoro")
+        {
+            _timerService?.StartPomodoro(25, 5);
+            return _timerService?.StatusSummary ?? "POMODORO";
+        }
+        if (cmd == "timer-stop")
+        {
+            _timerService?.Reset();
+            return "STOPPED";
+        }
+        if (cmd == "timer-status")
+        {
+            return _timerService?.StatusSummary ?? "待機中";
+        }
 
         switch (cmd)
         {
             case "minimized": return "OK";
+            case "palette":
+                SummonPalette();
+                return "OK";
             case "pulse":
                 if (_settingsService.Current.IsGadgetEnabled("pulse"))
                     EnsureDashboard().ShowAnchoredNearTray();
@@ -291,6 +341,11 @@ public partial class App : Application
             case "note":
             case "snap":
             case "rename":
+            case "color":
+            case "ocr":
+            case "timer":
+            case "net":
+            case "qr":
                 OpenGadget(cmd);
                 return "OK";
             case "blackout":
@@ -315,8 +370,25 @@ public partial class App : Application
 
         _awakeService.StateChanged += () => Dispatcher.BeginInvoke(() => _tray?.UpdateAwakeState(_awakeService.IsActive, _awakeService.StatusSummary));
         _launchService.ItemsChanged += () => Dispatcher.BeginInvoke(() => _tray?.UpdateLaunchItems(_launchService.Items));
+        if (_timerService != null)
+        {
+            _timerService.StateChanged += () => Dispatcher.BeginInvoke(() => _tray?.UpdateTimerState(_timerService.IsRunning, _timerService.StatusSummary));
+            _timerService.Completed += (t, b) => Dispatcher.BeginInvoke(() => _tray?.ShowNotification(t, b, isWarning: false));
+        }
+        if (_hotkeys != null)
+        {
+            _hotkeys.HotkeyPressed += action => Dispatcher.BeginInvoke(() => HandleHotkeyAction(action));
+        }
 
         _tray.OpenHubRequested += () => Dispatcher.BeginInvoke(() => OpenHub("Home"));
+        _tray.OpenPaletteRequested += () => Dispatcher.BeginInvoke(SummonPalette);
+        _tray.TimerPresetRequested += mins => Dispatcher.BeginInvoke(() =>
+        {
+            if (_timerService == null) return;
+            if (mins < 0) _timerService.Reset();
+            else if (mins == 0) _timerService.StartPomodoro(25, 5);
+            else _timerService.StartCountdown(TimeSpan.FromMinutes(mins), $"{mins}分タイマー");
+        });
         _tray.TogglePulseFlyoutRequested += () => Dispatcher.BeginInvoke(() =>
         {
             if (_settingsService.Current.IsGadgetEnabled("pulse"))
@@ -403,10 +475,10 @@ public partial class App : Application
 
     private void OpenHub(string initialTab)
     {
-        if (_settingsService == null || _awakeService == null || _clipService == null || _screenService == null || _launchService == null || _noteService == null) return;
+        if (_settingsService == null || _awakeService == null || _clipService == null || _screenService == null || _launchService == null || _noteService == null || _colorService == null || _timerService == null) return;
         if (_hub == null)
         {
-            _hub = new ZenHubWindow(_settingsService, _awakeService, _clipService, _screenService, _launchService, _noteService);
+            _hub = new ZenHubWindow(_settingsService, _awakeService, _clipService, _screenService, _launchService, _noteService, _colorService, _timerService);
             _hub.OpenPulseFlyoutRequested += () => EnsureDashboard().ShowAnchoredNearTray();
             _hub.PulseVisibilityChanged += _ => UpdateProcessCollectionState();
             _hub.OpenGadgetStandaloneRequested += key => OpenGadget(key, forceStandalone: true);
@@ -419,6 +491,9 @@ public partial class App : Application
             _hub.WidgetLayoutChanged += SetWidgetLayout;
             _hub.WidgetOpacityChanged += SetWidgetOpacity;
             _hub.AutoStartChanged += SetAutoStart;
+            _hub.HotkeysConfigChanged += () => ApplyGlobalHotkeys(_settingsService.Current);
+            _hub.ConfigRestored += ReloadAllServices;
+            _hub.OpenPaletteRequested += SummonPalette;
             _hub.ExitRequested += ExitApplication;
             _hub.Closed += (_, _) =>
             {
@@ -438,7 +513,7 @@ public partial class App : Application
 
     private void OpenGadget(string key, bool? forceStandalone = null)
     {
-        if (_settingsService == null || _awakeService == null || _clipService == null || _screenService == null || _launchService == null || _noteService == null) return;
+        if (_settingsService == null || _awakeService == null || _clipService == null || _screenService == null || _launchService == null || _noteService == null || _colorService == null || _timerService == null) return;
         string norm = key.ToLowerInvariant();
         if (!_settingsService.Current.IsGadgetEnabled(norm))
         {
@@ -464,6 +539,11 @@ public partial class App : Application
                 "note" => "Note",
                 "snap" => "Snap",
                 "rename" => "Rename",
+                "color" => "Color",
+                "ocr" => "Ocr",
+                "timer" => "Timer",
+                "net" => "Net",
+                "qr" => "Qr",
                 _ => "Home"
             };
             OpenHub(tab);
@@ -492,6 +572,11 @@ public partial class App : Application
             "note" => ("Zen Note — クイックメモ帳", new ZenNoteView(_noteService), 880, 600),
             "snap" => ("Zen Snap — 画像リサイズ & EXIF削除", new ZenSnapView(), 880, 600),
             "rename" => ("Zen Rename — 一括ファイルリネーム", new ZenRenameView(), 920, 620),
+            "color" => ("Zen Color — 画面スポイト & カラー変換", new ZenColorView(_colorService), 820, 580),
+            "ocr" => ("Zen OCR — 画面テキスト文字起こし", new ZenOcrView(), 820, 560),
+            "timer" => ("Zen Timer — ポモドーロ & タイマー", new ZenTimerView(_timerService), 760, 560),
+            "net" => ("Zen Net — ポート監視・IP・Wake-on-LAN", new ZenNetView(), 900, 600),
+            "qr" => ("Zen QR — オフライン QR コード生成", new ZenQrView(), 820, 540),
             _ => ("Zen Gadgets", new ZenLaunchView(_launchService), 860, 580)
         };
 
@@ -670,10 +755,244 @@ public partial class App : Application
         _hub?.SyncSettingsUi(s);
     }
 
+    private void ApplyGlobalHotkeys(ZenSettings s)
+    {
+        if (_hotkeys == null) return;
+        var map = new Dictionary<string, string>
+        {
+            ["palette"] = s.HotkeyPalette,
+            ["blackout"] = s.HotkeyBlackout,
+            ["audio_cycle"] = s.HotkeyAudioCycle,
+            ["clip"] = s.HotkeyClip,
+            ["ocr"] = s.HotkeyOcr,
+            ["color"] = s.HotkeyColor
+        };
+        _hotkeys.ApplyBindings(s.HotkeysEnabled, map);
+    }
+
+    private void HandleHotkeyAction(string action)
+    {
+        switch (action)
+        {
+            case "palette":
+                SummonPalette();
+                break;
+            case "blackout":
+                if (_screenService != null)
+                {
+                    if (_screenService.GetBlackedOutDevices().Count > 0) _screenService.WakeAll();
+                    else _screenService.BlackoutAll();
+                }
+                break;
+            case "audio_cycle":
+                CycleNextAudioDevice();
+                break;
+            case "clip":
+                OpenGadget("clip");
+                break;
+            case "ocr":
+                _ = QuickRegionOcrAsync();
+                break;
+            case "color":
+                QuickScreenColorPick();
+                break;
+        }
+    }
+
+    private void CycleNextAudioDevice()
+    {
+        var devs = ZenAudioEngine.GetPlaybackDevices();
+        if (devs.Count < 2) return;
+        int cur = devs.FindIndex(d => d.IsDefault);
+        var next = devs[(cur + 1) % devs.Count];
+        if (ZenAudioEngine.SetDefaultPlaybackDevice(next.Id))
+        {
+            _tray?.UpdateAudioDevices(ZenAudioEngine.GetPlaybackDevices());
+            _tray?.ShowNotification("Zen Audio: 出力デバイス切替", next.Name);
+        }
+    }
+
+    private void QuickScreenColorPick()
+    {
+        var overlay = new ColorPickerOverlayWindow();
+        overlay.ShowDialog();
+        if (overlay.Picked)
+        {
+            var saved = _colorService?.Record(overlay.PickedR, overlay.PickedG, overlay.PickedB);
+            string hex = saved?.Hex ?? ZenColorService.FormatHex(overlay.PickedR, overlay.PickedG, overlay.PickedB);
+            try { Clipboard.SetText(hex); } catch { }
+            _tray?.ShowNotification("Zen Color: 色を取得してコピーしました", $"{hex}  ({ZenColorService.FormatRgb(overlay.PickedR, overlay.PickedG, overlay.PickedB)})");
+        }
+    }
+
+    private async Task QuickRegionOcrAsync()
+    {
+        var overlay = new ScreenRegionOverlayWindow();
+        overlay.ShowDialog();
+        if (!overlay.HasSelection) return;
+        var res = await ZenOcrEngine.RecognizeScreenRectAsync(overlay.SelectedPhysicalRect, "auto");
+        if (res.Success && !string.IsNullOrWhiteSpace(res.Text))
+        {
+            try { Clipboard.SetText(res.Text); } catch { }
+            string preview = res.Text.Replace("\r", "").Replace("\n", " ");
+            if (preview.Length > 72) preview = preview[..72] + "…";
+            _tray?.ShowNotification($"Zen OCR: {res.Text.Length}文字をコピーしました", preview);
+        }
+        else
+        {
+            _tray?.ShowNotification("Zen OCR", res.Error ?? "文字が検出されませんでした。", isWarning: true);
+        }
+    }
+
+    private void SummonPalette()
+    {
+        _palette ??= new ZenPaletteWindow(BuildPaletteItems);
+        _palette.Summon();
+    }
+
+    private List<PaletteCommandItem> BuildPaletteItems()
+    {
+        var items = new List<PaletteCommandItem>();
+        if (_settingsService == null) return items;
+        var s = _settingsService.Current;
+
+        var bgAct = PaletteCommandItem.Freeze(System.Windows.Media.Color.FromArgb(44, 52, 211, 153));
+        var fgAct = PaletteCommandItem.Freeze(System.Windows.Media.Color.FromRgb(52, 211, 153));
+        var bgGad = PaletteCommandItem.Freeze(System.Windows.Media.Color.FromArgb(40, 56, 189, 248));
+        var fgGad = PaletteCommandItem.Freeze(System.Windows.Media.Color.FromRgb(56, 189, 248));
+        var bgApp = PaletteCommandItem.Freeze(System.Windows.Media.Color.FromArgb(40, 167, 139, 250));
+        var fgApp = PaletteCommandItem.Freeze(System.Windows.Media.Color.FromRgb(167, 139, 250));
+        var bgNote = PaletteCommandItem.Freeze(System.Windows.Media.Color.FromArgb(40, 251, 191, 36));
+        var fgNote = PaletteCommandItem.Freeze(System.Windows.Media.Color.FromRgb(251, 191, 36));
+
+        // 1. High-value Quick Actions
+        items.Add(new PaletteCommandItem { Category = "ACTION", Title = "画面を範囲選択して文字起こし (Zen OCR)", Subtitle = "Windows オフライン OCR でコピー", Keywords = "ocr text screen capture 文字起こし", BadgeBg = bgAct, BadgeFg = fgAct, Execute = () => _ = QuickRegionOcrAsync() });
+        items.Add(new PaletteCommandItem { Category = "ACTION", Title = "画面スポイトで色を拾う (Zen Color)", Subtitle = "拡大ルーペで HEX を即コピー", Keywords = "color picker eyedropper hex rgb スポイト 色", BadgeBg = bgAct, BadgeFg = fgAct, Execute = QuickScreenColorPick });
+        items.Add(new PaletteCommandItem { Category = "ACTION", Title = "全画面を DP 安全オフ (Zen Screen)", Subtitle = "配置を崩さずブラックアウト", Keywords = "screen blackout off monitor 画面オフ 消灯", BadgeBg = bgAct, BadgeFg = fgAct, Execute = () => _screenService?.BlackoutAll() });
+        items.Add(new PaletteCommandItem { Category = "ACTION", Title = "出力オーディオデバイスを次へ切替 (Zen Audio)", Subtitle = "スピーカー ⇔ ヘッドホン", Keywords = "audio sound speaker headphone 音量 出力 切替", BadgeBg = bgAct, BadgeFg = fgAct, Execute = CycleNextAudioDevice });
+        items.Add(new PaletteCommandItem { Category = "ACTION", Title = "ポモドーロ 25分を開始 (Zen Timer)", Subtitle = "集中タイマーをすぐスタート", Keywords = "timer pomodoro 25 タイマー ポモドーロ", BadgeBg = bgAct, BadgeFg = fgAct, Execute = () => _timerService?.StartPomodoro(25, 5) });
+        items.Add(new PaletteCommandItem { Category = "ACTION", Title = "3分タイマーを開始 (Zen Timer)", Subtitle = "カップ麺・ちょっとした計測に", Keywords = "timer 3min タイマー 3分", BadgeBg = bgAct, BadgeFg = fgAct, Execute = () => _timerService?.StartCountdown(TimeSpan.FromMinutes(3), "3分タイマー") });
+        items.Add(new PaletteCommandItem { Category = "ACTION", Title = "スリープ防止を切替 (Zen Awake)", Subtitle = $"現在: {_awakeService?.StatusSummary ?? "OFF"}", Keywords = "awake sleep caffeine スリープ防止", BadgeBg = bgAct, BadgeFg = fgAct, Execute = () => _awakeService?.ToggleQuick() });
+
+        // 2. All Enabled Gadgets
+        var gadgetLabels = new (string Key, string Title, string Sub)[]
+        {
+            ("pulse", "Zen Pulse", "PCモニター・温度・プロセス"),
+            ("launch", "Zen Launch", "お気に入りアプリランチャー"),
+            ("tidy", "Zen Tidy", "ファイル整理・重複掃除"),
+            ("eject", "Zen Eject", "USB 安全取り外し"),
+            ("clean", "Zen Clean", "キャッシュ安全掃除"),
+            ("awake", "Zen Awake", "スリープ防止タイマー"),
+            ("clip", "Zen Clip", "クリップボード履歴"),
+            ("screen", "Zen Screen", "DP対策・画面オフ"),
+            ("pin", "Zen Pin", "ウィンドウ最前面固定・透過"),
+            ("audio", "Zen Audio", "オーディオ出力切替・音量"),
+            ("note", "Zen Note", "軽量自動保存メモ帳"),
+            ("snap", "Zen Snap", "画像リサイズ・EXIF削除"),
+            ("rename", "Zen Rename", "一括ファイルリネーム"),
+            ("color", "Zen Color", "画面スポイト・カラー変換"),
+            ("ocr", "Zen OCR", "画面テキスト文字起こし"),
+            ("timer", "Zen Timer", "ポモドーロ・タイマー"),
+            ("net", "Zen Net", "ポート監視・IP・Wake-on-LAN"),
+            ("qr", "Zen QR", "オフライン QR コード生成")
+        };
+        foreach (var g in gadgetLabels)
+        {
+            if (!s.IsGadgetEnabled(g.Key)) continue;
+            string k = g.Key;
+            items.Add(new PaletteCommandItem
+            {
+                Category = "GADGET",
+                Title = g.Title,
+                Subtitle = g.Sub,
+                Keywords = $"{k} {g.Title} {g.Sub}",
+                BadgeBg = bgGad,
+                BadgeFg = fgGad,
+                Execute = () => OpenGadget(k)
+            });
+        }
+
+        // 3. Favorite Apps (Zen Launch)
+        if (_launchService != null)
+        {
+            foreach (var app in _launchService.Items)
+            {
+                var captured = app;
+                items.Add(new PaletteCommandItem
+                {
+                    Category = "LAUNCH",
+                    Title = app.Name,
+                    Subtitle = $"{app.Category} · {app.TargetPath}",
+                    Keywords = $"{app.Name} {app.Category} {app.TargetPath}",
+                    BadgeBg = bgApp,
+                    BadgeFg = fgApp,
+                    Execute = () => _launchService.Launch(captured)
+                });
+            }
+        }
+
+        // 4. Audio Playback Devices
+        foreach (var dev in ZenAudioEngine.GetPlaybackDevices())
+        {
+            var captured = dev;
+            items.Add(new PaletteCommandItem
+            {
+                Category = "AUDIO",
+                Title = (dev.IsDefault ? "★ " : "") + dev.Name,
+                Subtitle = "既定の再生デバイスに切替",
+                Keywords = $"audio sound output {dev.Name} 出力 音",
+                BadgeBg = bgAct,
+                BadgeFg = fgAct,
+                Execute = () =>
+                {
+                    if (ZenAudioEngine.SetDefaultPlaybackDevice(captured.Id))
+                    {
+                        _tray?.UpdateAudioDevices(ZenAudioEngine.GetPlaybackDevices());
+                        _tray?.ShowNotification("Zen Audio: 切替完了", captured.Name);
+                    }
+                }
+            });
+        }
+
+        // 5. Notes (Zen Note)
+        if (_noteService != null)
+        {
+            foreach (var n in _noteService.GetAll().Take(20))
+            {
+                items.Add(new PaletteCommandItem
+                {
+                    Category = "NOTE",
+                    Title = n.Title,
+                    Subtitle = (n.Content ?? "").Replace("\r", "").Replace("\n", " "),
+                    Keywords = $"note memo {n.Title} {n.Content}",
+                    BadgeBg = bgNote,
+                    BadgeFg = fgNote,
+                    Execute = () => OpenGadget("note")
+                });
+            }
+        }
+
+        return items;
+    }
+
+    private void ReloadAllServices()
+    {
+        if (_settingsService == null) return;
+        var s = _settingsService.Load();
+        _launchService?.Reload();
+        _clipService?.Reload();
+        _noteService?.Reload();
+        _colorService?.Reload();
+        ApplyGlobalHotkeys(s);
+        SyncAllUi();
+    }
+
     private void CleanupResources()
     {
         try { _ipcCts?.Cancel(); } catch { }
         _ipcCts?.Dispose(); _ipcCts = null;
+        _hotkeys?.Dispose(); _hotkeys = null;
+        _timerService?.Dispose(); _timerService = null;
         _telemetry?.Dispose(); _telemetry = null;
         _awakeService?.Dispose(); _awakeService = null;
         _clipService?.Dispose(); _clipService = null;
@@ -684,6 +1003,7 @@ public partial class App : Application
     private void ExitApplication()
     {
         CleanupResources();
+        _palette?.Close();
         _widget?.Close();
         _dashboard?.Close();
         _hub?.Close();

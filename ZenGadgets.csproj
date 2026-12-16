@@ -9,10 +9,10 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>ZenGadgets</AssemblyName>
     <RootNamespace>ZenGadgets</RootNamespace>
-    <Version>2.0.0</Version>
+    <Version>3.0.0</Version>
     <Product>Zen Gadgets</Product>
     <Authors>Zen</Authors>
-    <Description>Zen Gadgets — Lightweight Windows 13-gadget utility suite &amp; AI-ready CLI (Pulse, Launch, Tidy, Eject, Clean, Awake, Clip, Screen, Pin, Audio, Note, Snap, Rename)</Description>
+    <Description>Zen Gadgets — Lightweight Windows 18-gadget utility suite, Command Palette, Global Hotkeys &amp; AI-ready CLI</Description>
     <ApplicationIcon>Assets\ZenGadgets.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TieredCompilation>true</TieredCompilation>

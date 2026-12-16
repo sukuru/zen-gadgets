@@ -22,11 +22,16 @@ public enum GadgetPresentationMode
 public sealed class ZenSettings
 {
     public static readonly string[] DefaultGadgetKeys =
-        { "pulse", "launch", "tidy", "eject", "clean", "awake", "clip", "screen", "pin", "audio", "note", "snap", "rename" };
+    {
+        "pulse", "launch", "tidy", "eject", "clean", "awake", "clip", "screen",
+        "pin", "audio", "note", "snap", "rename",
+        "color", "ocr", "timer", "net", "qr"
+    };
 
     // Suite & Launch options
     public GadgetPresentationMode PresentationMode { get; set; } = GadgetPresentationMode.UnifiedHub;
     public bool AutoStart { get; set; } = false;
+    public bool ShowSidebarSubtitles { get; set; } = true;
     public List<string> GadgetOrder { get; set; } = new(DefaultGadgetKeys);
     public Dictionary<string, bool> EnabledGadgets { get; set; } = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -42,7 +47,12 @@ public sealed class ZenSettings
         ["audio"] = true,
         ["note"] = true,
         ["snap"] = true,
-        ["rename"] = true
+        ["rename"] = true,
+        ["color"] = true,
+        ["ocr"] = true,
+        ["timer"] = true,
+        ["net"] = true,
+        ["qr"] = true
     };
 
     public List<string> GetNormalizedGadgetOrder()
@@ -114,4 +124,13 @@ public sealed class ZenSettings
     public int AlertGpuTempC { get; set; } = 85;
     public int AlertCpuTempC { get; set; } = 88;
     public int AlertDiskFreePercent { get; set; } = 10;
+
+    // Global Hotkey options (0% idle CPU via Win32 RegisterHotKey)
+    public bool HotkeysEnabled { get; set; } = true;
+    public string HotkeyPalette { get; set; } = "Alt+Space";
+    public string HotkeyBlackout { get; set; } = "Ctrl+Alt+S";
+    public string HotkeyAudioCycle { get; set; } = "Ctrl+Alt+A";
+    public string HotkeyClip { get; set; } = "Ctrl+Alt+V";
+    public string HotkeyOcr { get; set; } = "Ctrl+Alt+O";
+    public string HotkeyColor { get; set; } = "Ctrl+Alt+C";
 }

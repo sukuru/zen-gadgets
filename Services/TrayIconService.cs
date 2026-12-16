@@ -30,6 +30,11 @@ public sealed class TrayIconService : IDisposable
     private ToolStripMenuItem _miNote = null!;
     private ToolStripMenuItem _miSnap = null!;
     private ToolStripMenuItem _miRename = null!;
+    private ToolStripMenuItem _miColor = null!;
+    private ToolStripMenuItem _miOcr = null!;
+    private ToolStripMenuItem _miTimerMenu = null!;
+    private ToolStripMenuItem _miNet = null!;
+    private ToolStripMenuItem _miQr = null!;
     private ToolStripSeparator _sepAfterHub = null!;
     private ToolStripSeparator _sepWidget = null!;
     private Dictionary<string, ToolStripMenuItem> _gadgetMenuMap = new();
@@ -50,11 +55,13 @@ public sealed class TrayIconService : IDisposable
     private readonly Dictionary<TrayIconMode, ToolStripMenuItem> _iconModeItems = new();
 
     public event Action? OpenHubRequested;
+    public event Action? OpenPaletteRequested;
     public event Action? TogglePulseFlyoutRequested;
     public event Action<string>? OpenGadgetRequested;
     public event Action<LaunchItem>? LaunchFavoriteRequested;
     public event Action<string>? AudioDeviceSwitchRequested;
     public event Action? AudioMenuOpening;
+    public event Action<int>? TimerPresetRequested; // -1=Reset, 0=Pomodoro25, >0=Minutes
     public event Action? BlackoutAllRequested;
     public event Action? SaveLayoutRequested;
     public event Action? RestoreLayoutRequested;
@@ -113,6 +120,10 @@ public sealed class TrayIconService : IDisposable
         miHub.Click += (_, _) => OpenHubRequested?.Invoke();
         menu.Items.Add(miHub);
 
+        var miPalette = new ToolStripMenuItem("Zen Palette（コマンド検索）");
+        miPalette.Click += (_, _) => OpenPaletteRequested?.Invoke();
+        menu.Items.Add(miPalette);
+
         _sepAfterHub = new ToolStripSeparator();
         menu.Items.Add(_sepAfterHub);
 
@@ -170,6 +181,23 @@ public sealed class TrayIconService : IDisposable
         _miNote = AddGadgetMenuItem(menu, "Zen Note（クイックメモ帳）", () => OpenGadgetRequested?.Invoke("note"));
         _miSnap = AddGadgetMenuItem(menu, "Zen Snap（画像リサイズ・EXIF削除）", () => OpenGadgetRequested?.Invoke("snap"));
         _miRename = AddGadgetMenuItem(menu, "Zen Rename（一括リネーム）", () => OpenGadgetRequested?.Invoke("rename"));
+        _miColor = AddGadgetMenuItem(menu, "Zen Color（画面スポイト・色変換）", () => OpenGadgetRequested?.Invoke("color"));
+        _miOcr = AddGadgetMenuItem(menu, "Zen OCR（画面テキスト文字起こし）", () => OpenGadgetRequested?.Invoke("ocr"));
+
+        _miTimerMenu = new ToolStripMenuItem("Zen Timer（待機中）");
+        AddTimerSub(_miTimerMenu, "ポモドーロ 25 分開始", 0);
+        AddTimerSub(_miTimerMenu, "3 分タイマー（カップ麺）", 3);
+        AddTimerSub(_miTimerMenu, "5 分タイマー", 5);
+        AddTimerSub(_miTimerMenu, "15 分タイマー", 15);
+        _miTimerMenu.DropDownItems.Add(new ToolStripSeparator());
+        AddTimerSub(_miTimerMenu, "リセット / 停止", -1);
+        var miTimerOpen = new ToolStripMenuItem("Zen Timer 画面を開く");
+        miTimerOpen.Click += (_, _) => OpenGadgetRequested?.Invoke("timer");
+        _miTimerMenu.DropDownItems.Add(miTimerOpen);
+        menu.Items.Add(_miTimerMenu);
+
+        _miNet = AddGadgetMenuItem(menu, "Zen Net（ポート監視・IP・WoL）", () => OpenGadgetRequested?.Invoke("net"));
+        _miQr = AddGadgetMenuItem(menu, "Zen QR（オフライン QR 生成）", () => OpenGadgetRequested?.Invoke("qr"));
 
         _gadgetMenuMap = new Dictionary<string, ToolStripMenuItem>(StringComparer.OrdinalIgnoreCase)
         {
@@ -185,7 +213,12 @@ public sealed class TrayIconService : IDisposable
             ["audio"] = _miAudioMenu,
             ["note"] = _miNote,
             ["snap"] = _miSnap,
-            ["rename"] = _miRename
+            ["rename"] = _miRename,
+            ["color"] = _miColor,
+            ["ocr"] = _miOcr,
+            ["timer"] = _miTimerMenu,
+            ["net"] = _miNet,
+            ["qr"] = _miQr
         };
 
         _sepWidget = new ToolStripSeparator();
@@ -277,6 +310,19 @@ public sealed class TrayIconService : IDisposable
         var item = new ToolStripMenuItem(label);
         item.Click += (_, _) => AwakePresetRequested?.Invoke(mins);
         parent.DropDownItems.Add(item);
+    }
+
+    private void AddTimerSub(ToolStripMenuItem parent, string label, int mins)
+    {
+        var item = new ToolStripMenuItem(label);
+        item.Click += (_, _) => TimerPresetRequested?.Invoke(mins);
+        parent.DropDownItems.Add(item);
+    }
+
+    public void UpdateTimerState(bool running, string summary)
+    {
+        _miTimerMenu.Checked = running;
+        _miTimerMenu.Text = $"Zen Timer（{summary}）";
     }
 
     private void AddIconModeItem(ToolStripMenuItem parent, TrayIconMode mode, string label, TrayIconMode current)

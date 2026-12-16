@@ -7,10 +7,14 @@ using ZenGadgets.FileTidy;
 using ZenGadgets.Gadgets.Audio;
 using ZenGadgets.Gadgets.Clean;
 using ZenGadgets.Gadgets.Clip;
+using ZenGadgets.Gadgets.ColorPicker;
 using ZenGadgets.Gadgets.Eject;
 using ZenGadgets.Gadgets.Launch;
+using ZenGadgets.Gadgets.Net;
 using ZenGadgets.Gadgets.Note;
+using ZenGadgets.Gadgets.Ocr;
 using ZenGadgets.Gadgets.Pin;
+using ZenGadgets.Gadgets.Qr;
 using ZenGadgets.Gadgets.Rename;
 using ZenGadgets.Gadgets.Screen;
 using ZenGadgets.Gadgets.Snap;
@@ -32,7 +36,8 @@ public static class ZenCliHandler
     {
         "help", "--help", "-h", "version", "--version",
         "status", "launch", "tidy", "eject", "clean", "awake", "clip", "screen",
-        "pin", "audio", "note", "snap", "rename", "update", "gadgets"
+        "pin", "audio", "note", "snap", "rename",
+        "color", "ocr", "timer", "net", "qr", "backup", "update", "gadgets"
     };
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -69,7 +74,7 @@ public static class ZenCliHandler
             return cmd switch
             {
                 "help" or "--help" or "-h" => HandleHelp(json),
-                "version" or "--version" => PrintOk(json, new { version = "2.0.0", product = "Zen Gadgets" }, "Zen Gadgets 2.0.0"),
+                "version" or "--version" => PrintOk(json, new { version = "3.0.0", product = "Zen Gadgets" }, "Zen Gadgets 3.0.0"),
                 "status" => HandleStatus(json),
                 "launch" => HandleLaunch(rest, json),
                 "eject" => HandleEject(rest, json),
@@ -83,6 +88,12 @@ public static class ZenCliHandler
                 "note" => HandleNote(rest, json),
                 "snap" => HandleSnap(rest, json),
                 "rename" => HandleRename(rest, json),
+                "color" => HandleColor(rest, json),
+                "ocr" => HandleOcr(rest, json),
+                "timer" => HandleTimer(rest, json),
+                "net" => HandleNet(rest, json),
+                "qr" => HandleQr(rest, json),
+                "backup" => HandleBackup(rest, json),
                 "update" => HandleUpdate(rest, json),
                 "gadgets" => HandleGadgets(rest, json),
                 _ => PrintError(json, $"Unknown command: {cmd}")
@@ -840,10 +851,187 @@ public static class ZenCliHandler
         return PrintOk(json, exec, exec.Message);
     }
 
+    // ==================== color ====================
+    private static int HandleColor(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "history";
+        string[] rest = args.Skip(1).ToArray();
+
+        if (sub == "convert")
+        {
+            string? hex = GetPositional(rest, 0);
+            if (string.IsNullOrWhiteSpace(hex) || !ZenColorService.TryParseHex(hex, out byte r, out byte g, out byte b))
+                return PrintError(json, "Usage: color convert <#RRGGBB>");
+            var (h, s, l) = ZenColorService.RgbToHsl(r, g, b);
+            var data = new
+            {
+                hex = ZenColorService.FormatHex(r, g, b),
+                wpf = ZenColorService.FormatWpfHex(r, g, b),
+                rgb = ZenColorService.FormatRgb(r, g, b),
+                hsl = ZenColorService.FormatHsl(r, g, b),
+                r, g, b, h, s, l
+            };
+            return PrintOk(json, data, $"{data.hex} | {data.rgb} | {data.hsl}");
+        }
+
+        if (sub == "history")
+        {
+            var svc = new ZenColorService();
+            var list = svc.GetAll();
+            return PrintOk(json, new { count = list.Count, colors = list },
+                string.Join(Environment.NewLine, list.Select(c => $"{c.Hex} rgb({c.R},{c.G},{c.B})")));
+        }
+
+        return PrintError(json, $"Unknown color subcommand: {sub}");
+    }
+
+    // ==================== ocr ====================
+    private static int HandleOcr(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "file";
+        string[] rest = args.Skip(1).ToArray();
+        if (sub != "file") return PrintError(json, "Usage: ocr file <imagePath> [--lang auto|ja|en-US]");
+
+        string? path = GetPositional(rest, 0);
+        if (string.IsNullOrWhiteSpace(path)) return PrintError(json, "Image file path required.");
+
+        string? lang = GetOption(rest, "--lang");
+        var res = ZenOcrEngine.RecognizeImageFileAsync(path, lang).GetAwaiter().GetResult();
+        return res.Success
+            ? PrintOk(json, res, res.Text)
+            : PrintError(json, res.Error ?? "OCR failed", res);
+    }
+
+    // ==================== timer (IPC to resident) ====================
+    private static int HandleTimer(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "status";
+        string[] rest = args.Skip(1).ToArray();
+
+        string ipcCmd = sub switch
+        {
+            "start" => $"timer-start:{(GetPositional(rest, 0) ?? "3")}|{GetOption(rest, "--label") ?? "タイマー"}",
+            "pomodoro" => "timer-pomodoro",
+            "stop" or "reset" => "timer-stop",
+            "status" => "timer-status",
+            _ => ""
+        };
+        if (string.IsNullOrEmpty(ipcCmd))
+            return PrintError(json, "Usage: timer <start <min>|pomodoro|stop|status> [--label NAME]");
+
+        string? reply = SendIpcCommand(ipcCmd);
+        if (reply == null)
+            return PrintError(json, "ZenGadgets resident process is not running. Start with 'ZenGadgets.exe --minimized' first.");
+        return PrintOk(json, new { command = sub, residentReply = reply }, reply);
+    }
+
+    // ==================== net ====================
+    private static int HandleNet(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "ports";
+        string[] rest = args.Skip(1).ToArray();
+
+        if (sub == "ports")
+        {
+            bool listenOnly = !HasFlag(rest, "--all");
+            var ports = ZenNetEngine.GetActivePorts(listenOnly);
+            return PrintOk(json, new { count = ports.Count, ports },
+                string.Join(Environment.NewLine, ports.Take(40).Select(p => $"{p.Protocol,-4} {p.LocalAddress}:{p.LocalPort,-6} {p.State,-11} PID={p.Pid,-6} {p.ProcessName}")));
+        }
+
+        if (sub == "adapters")
+        {
+            var adapters = ZenNetEngine.GetLocalAdapters();
+            return PrintOk(json, new { count = adapters.Count, adapters },
+                string.Join(Environment.NewLine, adapters.Select(a => $"{a.Name}: {a.IPv4} (MAC {a.MacAddress}, GW {a.Gateway})")));
+        }
+
+        if (sub == "ip")
+        {
+            var (ok, ip) = ZenNetEngine.FetchPublicIpAsync().GetAwaiter().GetResult();
+            return ok ? PrintOk(json, new { publicIp = ip }, ip) : PrintError(json, ip);
+        }
+
+        if (sub == "wol")
+        {
+            string? query = GetPositional(rest, 0);
+            if (string.IsNullOrWhiteSpace(query)) return PrintError(json, "Usage: net wol <mac-or-saved-name> [--ip 255.255.255.255] [--port 9]");
+
+            var saved = ZenNetEngine.LoadWolTargets()
+                .FirstOrDefault(t => t.Name.Equals(query, StringComparison.OrdinalIgnoreCase) || t.Id.Equals(query, StringComparison.OrdinalIgnoreCase));
+            string mac = saved?.MacAddress ?? query;
+            string ip = GetOption(rest, "--ip") ?? saved?.BroadcastIp ?? "255.255.255.255";
+            int port = int.TryParse(GetOption(rest, "--port"), out int p) ? p : (saved?.Port ?? 9);
+
+            var (ok, msg) = ZenNetEngine.SendWakeOnLan(mac, ip, port);
+            return ok ? PrintOk(json, new { mac, broadcastIp = ip, port, message = msg }, msg) : PrintError(json, msg);
+        }
+
+        return PrintError(json, $"Unknown net subcommand: {sub}");
+    }
+
+    // ==================== qr ====================
+    private static int HandleQr(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "generate";
+        string[] rest = args.Skip(1).ToArray();
+        string? outPath = GetOption(rest, "--out");
+
+        string payload;
+        if (sub == "wifi")
+        {
+            string? ssid = GetPositional(rest, 0);
+            if (string.IsNullOrWhiteSpace(ssid)) return PrintError(json, "Usage: qr wifi <ssid> --pass <password> --out <file.png>");
+            payload = ZenQrEngine.BuildWifiPayload(ssid, GetOption(rest, "--pass") ?? "");
+        }
+        else if (sub == "generate")
+        {
+            payload = GetPositional(rest, 0) ?? "";
+            if (string.IsNullOrWhiteSpace(payload)) return PrintError(json, "Usage: qr generate <text> --out <file.png>");
+        }
+        else
+        {
+            return PrintError(json, $"Unknown qr subcommand: {sub}");
+        }
+
+        var qr = ZenQrEngine.Encode(payload);
+        if (!qr.Success) return PrintError(json, qr.Error ?? "QR encode failed.");
+
+        if (!string.IsNullOrWhiteSpace(outPath))
+        {
+            ZenQrEngine.SavePng(qr, outPath);
+        }
+        return PrintOk(json, new { qr.Version, qr.Size, qr.PayloadBytes, outputPath = outPath },
+            $"QR v{qr.Version} ({qr.Size}x{qr.Size}, {qr.PayloadBytes} bytes)" + (outPath != null ? $" -> {outPath}" : ""));
+    }
+
+    // ==================== backup ====================
+    private static int HandleBackup(string[] args, bool json)
+    {
+        var settings = new ZenSettingsService();
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "";
+        string[] rest = args.Skip(1).ToArray();
+        string? path = GetPositional(rest, 0);
+        if (string.IsNullOrWhiteSpace(path)) return PrintError(json, "Usage: backup <export|import> <file.json>");
+
+        if (sub == "export")
+        {
+            var (ok, count, msg) = ConfigBackupService.ExportToFile(settings.DataDirectory, path);
+            return ok ? PrintOk(json, new { path, fileCount = count, message = msg }, msg) : PrintError(json, msg);
+        }
+        if (sub == "import")
+        {
+            var (ok, count, msg) = ConfigBackupService.ImportFromFile(settings.DataDirectory, path);
+            if (ok) NotifyResident("reload-all");
+            return ok ? PrintOk(json, new { path, fileCount = count, message = msg }, msg) : PrintError(json, msg);
+        }
+        return PrintError(json, "Usage: backup <export|import> <file.json>");
+    }
+
     // ==================== update ====================
     private static int HandleUpdate(string[] args, bool json)
     {
-        var res = GitHubUpdateChecker.CheckLatestAsync("2.0.0").GetAwaiter().GetResult();
+        var res = GitHubUpdateChecker.CheckLatestAsync("3.0.0").GetAwaiter().GetResult();
         return res.Success
             ? PrintOk(json, res, res.Message)
             : PrintError(json, res.Message, res);
@@ -910,11 +1098,17 @@ public static class ZenCliHandler
             "note list|get|add|delete ... [--json]            : Manage quick notes",
             "snap convert <path> [--format|--quality|--max-edge|--out|--keep-exif] [--json]",
             "rename preview|run|undo <dir> [--find|--replace|--regex|--prefix|--suffix|--number|--date|--ext] [--json]",
+            "color convert <#HEX> | history [--json]          : Convert color codes or inspect picked history",
+            "ocr file <imagePath> [--lang auto|ja|en-US] [--json] : Offline Windows OCR text extraction",
+            "timer start <min>|pomodoro|stop|status [--json]  : Control Pomodoro & countdown timer (via resident)",
+            "net ports|adapters|ip|wol ... [--json]           : Listening ports, local/public IP, Wake-on-LAN",
+            "qr generate|wifi <text> --out <file.png> [--json]: Pure offline QR code generator",
+            "backup export|import <file.json> [--json]        : Export or import all Zen Gadgets settings",
             "update check [--json]                            : Manually check GitHub Releases for updates",
             "gadgets list|enable|disable|order ... [--json]   : Manage gadget ON/OFF and display order"
         };
-        return PrintOk(json, new { product = "Zen Gadgets", version = "2.0.0", commands },
-            "Zen Gadgets v2.0.0 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
+        return PrintOk(json, new { product = "Zen Gadgets", version = "3.0.0", commands },
+            "Zen Gadgets v3.0.0 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
     }
 
     // ==================== IPC & Helpers ====================
@@ -946,7 +1140,8 @@ public static class ZenCliHandler
             {
                 if (a is "--name" or "--category" or "--args" or "--icon" or "--mode" or "--categories" or "--limit" or "--title" or "--minutes" or "--monitor"
                     or "--topmost" or "--opacity" or "--query" or "--content" or "--format" or "--quality" or "--max-edge" or "--out"
-                    or "--find" or "--replace" or "--prefix" or "--suffix" or "--start" or "--digits" or "--ext")
+                    or "--find" or "--replace" or "--prefix" or "--suffix" or "--start" or "--digits" or "--ext"
+                    or "--lang" or "--label" or "--ip" or "--port" or "--pass")
                     i++; // skip option value
                 continue;
             }
