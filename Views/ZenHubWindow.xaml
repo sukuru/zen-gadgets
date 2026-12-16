@@ -75,7 +75,7 @@
                         </Border>
                         <TextBlock Text="Zen Gadgets" Foreground="#F8FAFC" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
                         <Border CornerRadius="8" Background="#1838BDF8" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="v4.1.0" Foreground="#38BDF8" FontSize="10" FontWeight="SemiBold"/>
+                            <TextBlock Text="v4.1.1" Foreground="#38BDF8" FontSize="10" FontWeight="SemiBold"/>
                         </Border>
                         <Button Style="{StaticResource PillToggleButtonStyle}" Content="コマンド検索 (Alt+Space)"
                                 Padding="8,2" FontSize="10" Margin="10,0,0,0" VerticalAlignment="Center"
@@ -130,10 +130,19 @@
                                 </Button>
 
                                 <!-- ★ Pinned Favorites Section -->
-                                <StackPanel x:Name="SidebarFavoritesSection" Visibility="Collapsed" Margin="0,2,0,4">
-                                    <TextBlock Text="★ お気に入り" Foreground="#FBBF24" FontSize="9.5" FontWeight="Bold" Margin="10,2,0,4"/>
+                                <StackPanel x:Name="SidebarFavoritesSection" Margin="0,2,0,4">
+                                    <Grid Margin="10,2,4,4">
+                                        <TextBlock Text="★ お気に入り" Foreground="#FBBF24" FontSize="9.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                                        <Button x:Name="BtnToggleSidebarFavOnly" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                Style="{StaticResource PillToggleButtonStyle}" Padding="6,1.5" FontSize="9"
+                                                Content="絞込 ON" ToolTip="サイドバーにお気に入りのみ表示 / すべて表示"
+                                                Click="BtnToggleSidebarFavOnly_Click"/>
+                                    </Grid>
                                     <StackPanel x:Name="SidebarFavoritesPanel"/>
-                                    <Rectangle Height="1" Fill="#1E293B" Margin="4,4,4,4"/>
+                                    <TextBlock x:Name="SidebarFavEmptyHint" Visibility="Collapsed"
+                                               Text="ホームの ☆ ボタンで&#x0a;よく使う機能を登録できます"
+                                               Foreground="#64748B" FontSize="10" Margin="10,4,6,4" TextWrapping="Wrap"/>
+                                    <Rectangle x:Name="SidebarFavDivider" Height="1" Fill="#1E293B" Margin="4,4,4,4"/>
                                 </StackPanel>
 
                                 <StackPanel x:Name="SidebarGadgetsPanel">
@@ -459,15 +468,30 @@
                     <!-- PAGE: Home (2x3 Gadget Grid) -->
                     <ScrollViewer x:Name="PageHome" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <Grid Margin="0,0,0,14">
+                            <Grid Margin="0,0,0,10">
                                 <StackPanel>
                                     <TextBlock Text="Zen Gadgets" Foreground="#F8FAFC" FontSize="20" FontWeight="Bold"/>
-                                    <TextBlock Text="使いたいガジェットだけ ON にして使える、超軽量ネイティブユーティリティ集。"
+                                    <TextBlock Text="使いたいガジェットだけ ON・★ボタンでサイドバーのお気に入りに登録できます。"
                                                Foreground="#94A3B8" FontSize="12" Margin="0,3,0,0"/>
                                 </StackPanel>
                                 <Button HorizontalAlignment="Right" VerticalAlignment="Center"
                                         Style="{StaticResource PillToggleButtonStyle}" Content="ガジェット ON / OFF 管理"
                                         Padding="12,6" Tag="Settings" Click="Nav_Click"/>
+                            </Grid>
+
+                            <!-- Home Search & Favorites Filter -->
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="TxtHomeSearch" Grid.Column="0" Style="{StaticResource ZenTextBoxStyle}" Height="29"
+                                         Margin="0,0,8,0" ToolTip="ガジェット名や機能で絞り込み"
+                                         TextChanged="TxtHomeSearch_TextChanged"/>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="BtnHomeFilterAll" Style="{StaticResource PillToggleButtonStyle}" Content="すべて" Margin="0,0,5,0" Click="BtnHomeFilter_Click"/>
+                                    <Button x:Name="BtnHomeFilterFav" Style="{StaticResource PillToggleButtonStyle}" Content="★ お気に入りのみ" Click="BtnHomeFilter_Click"/>
+                                </StackPanel>
                             </Grid>
 
                             <Border x:Name="HomeEmptyCard" Visibility="Collapsed" Background="{StaticResource BgCardSolid}"
@@ -1306,8 +1330,11 @@
                                         <Button x:Name="BtnSetModeStandalone" Style="{StaticResource PillToggleButtonStyle}" Content="各ガジェットを独立ウィンドウで開く" Tag="1" Click="BtnPresMode_Click"/>
                                     </StackPanel>
                                     <CheckBox x:Name="ChkSidebarSubtitles" Style="{StaticResource ZenCheckBoxStyle}"
-                                              Content="左サイドバーの各ガジェット名の下に短い機能概要を表示する" Margin="0,2,0,7"
+                                              Content="左サイドバーの各ガジェット名の下に短い機能概要を表示する" Margin="0,2,0,5"
                                               Click="ChkSidebarSubtitles_Click"/>
+                                    <CheckBox x:Name="ChkSidebarFavOnly" Style="{StaticResource ZenCheckBoxStyle}"
+                                              Content="左サイドバーはお気に入り (★) に登録したガジェットのみ表示する（スッキリ表示）" Margin="0,0,0,7"
+                                              Click="ChkSidebarFavOnly_Click"/>
                                     <TextBlock Text="GUI引数: --hub / --palette / --minimized / --blackout / --gadget=&lt;key&gt;  |  AI用CLI: ZenGadgets.exe help --json"
                                                Foreground="#64748B" FontSize="11" TextWrapping="Wrap"/>
                                 </StackPanel>
@@ -1447,7 +1474,7 @@
                                 <StackPanel>
                                     <Grid>
                                         <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="Zen Gadgets v4.1.0 — 全25ガジェット + ★お気に入りピン + シームレス自動更新対応" Foreground="#CBD5E1" FontSize="12" FontWeight="SemiBold"/>
+                                            <TextBlock Text="Zen Gadgets v4.1.1 — 全25ガジェット + ★お気に入り専用サイドバー + シームレス更新" Foreground="#CBD5E1" FontSize="12" FontWeight="SemiBold"/>
                                             <TextBlock Text="ウィンドウを閉じるとタスクバー右端のトレイへ格納されます。" Foreground="#64748B" FontSize="11" Margin="0,2,0,0"/>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">

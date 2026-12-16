@@ -82,7 +82,7 @@ public static class ZenCliHandler
             return cmd switch
             {
                 "help" or "--help" or "-h" => HandleHelp(json),
-                "version" or "--version" => PrintOk(json, new { version = "4.1.0", product = "Zen Gadgets" }, "Zen Gadgets 4.1.0"),
+                "version" or "--version" => PrintOk(json, new { version = "4.1.1", product = "Zen Gadgets" }, "Zen Gadgets 4.1.1"),
                 "status" => HandleStatus(json),
                 "launch" => HandleLaunch(rest, json),
                 "eject" => HandleEject(rest, json),
@@ -1324,7 +1324,7 @@ public static class ZenCliHandler
     private static int HandleUpdate(string[] args, bool json)
     {
         string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "check";
-        var res = GitHubUpdateChecker.CheckLatestAsync("4.1.0").GetAwaiter().GetResult();
+        var res = GitHubUpdateChecker.CheckLatestAsync("4.1.1").GetAwaiter().GetResult();
         if (!res.Success)
             return PrintError(json, res.Message, res);
 
@@ -1465,8 +1465,8 @@ public static class ZenCliHandler
             "update check|apply [--json]                      : Check or seamlessly apply GitHub Releases update",
             "gadgets list|enable|disable|order ... [--json]   : Manage gadget ON/OFF and display order"
         };
-        return PrintOk(json, new { product = "Zen Gadgets", version = "4.1.0", commands },
-            "Zen Gadgets v4.1.0 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
+        return PrintOk(json, new { product = "Zen Gadgets", version = "4.1.1", commands },
+            "Zen Gadgets v4.1.1 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
     }
 
     // ==================== IPC & Helpers ====================

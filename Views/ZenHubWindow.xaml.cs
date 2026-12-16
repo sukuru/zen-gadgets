@@ -62,7 +62,9 @@ public partial class ZenHubWindow : Window
 
     private readonly Dictionary<string, System.Windows.Controls.Button> _navButtons;
     private readonly Dictionary<string, Border> _homeCards;
+    private readonly Dictionary<string, System.Windows.Controls.Button> _homeFavButtons = new(StringComparer.OrdinalIgnoreCase);
     private readonly TextBlock[] _sidebarSubtitles;
+    private bool _homeFavFilterOnly;
 
     public event Action? OpenPulseFlyoutRequested;
     public event Action<bool>? PulseVisibilityChanged;
@@ -284,10 +286,52 @@ public partial class ZenHubWindow : Window
             _recentGadgetTabs.Clear();
         };
 
+        AttachHomeCardFavoriteButtons();
         SyncSettingsUi(settingsService.Current);
         RefreshAwakeBadge();
         UpdateHubProcSortButtons();
         SelectTab("Home");
+    }
+
+    private void AttachHomeCardFavoriteButtons()
+    {
+        var pillStyle = (Style)FindResource("PillToggleButtonStyle");
+        foreach (var kv in _homeCards)
+        {
+            string key = kv.Key;
+            Border card = kv.Value;
+            if (card.Child is not StackPanel rootStack || rootStack.Children.Count == 0) continue;
+            if (rootStack.Children[^1] is not StackPanel btnRow) continue;
+
+            int idx = rootStack.Children.Count - 1;
+            rootStack.Children.RemoveAt(idx);
+
+            var rowGrid = new Grid();
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            Grid.SetColumn(btnRow, 0);
+            rowGrid.Children.Add(btnRow);
+
+            var favBtn = new System.Windows.Controls.Button
+            {
+                Style = pillStyle,
+                Padding = new Thickness(8, 3, 8, 3),
+                FontSize = 11.5,
+                ToolTip = "サイドバーのお気に入り (★) に追加 / 解除"
+            };
+            string capturedKey = key;
+            favBtn.Click += (_, _) =>
+            {
+                bool cur = _settingsService.Current.IsGadgetPinned(capturedKey);
+                GadgetPinnedChanged?.Invoke(capturedKey, !cur);
+            };
+            Grid.SetColumn(favBtn, 1);
+            rowGrid.Children.Add(favBtn);
+
+            rootStack.Children.Add(rowGrid);
+            _homeFavButtons[key] = favBtn;
+        }
     }
 
     private static SolidColorBrush Freeze(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
@@ -445,22 +489,24 @@ public partial class ZenHubWindow : Window
     {
         var order = s.GetNormalizedGadgetOrder();
 
-        // 1. Reorder Sidebar gadget buttons (Favorites ★ section + regular list) & Home cards
+        // 1. Reorder Sidebar gadget buttons (Favorites ★ section + optional regular list) & Home cards
         SidebarFavoritesPanel.Children.Clear();
         SidebarGadgetsPanel.Children.Clear();
         HomeCardsGrid.Children.Clear();
         bool anyEnabled = false;
         int favCount = 0;
+        string homeQuery = (TxtHomeSearch?.Text ?? "").Trim();
 
         foreach (string key in order)
         {
             bool enabled = s.IsGadgetEnabled(key);
             if (enabled) anyEnabled = true;
+            bool pinned = s.IsGadgetPinned(key);
 
             if (_navButtons.TryGetValue(key, out var navBtn))
             {
                 navBtn.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-                if (enabled && s.IsGadgetPinned(key))
+                if (enabled && pinned)
                 {
                     SidebarFavoritesPanel.Children.Add(navBtn);
                     favCount++;
@@ -471,13 +517,38 @@ public partial class ZenHubWindow : Window
                 }
             }
 
+            if (_homeFavButtons.TryGetValue(key, out var favBtn))
+            {
+                favBtn.Content = pinned ? "★" : "☆";
+                favBtn.Foreground = pinned ? BrushAmber : NavInactiveFg;
+                favBtn.BorderBrush = pinned ? BrushAmber : PillInactiveBorder;
+            }
+
             if (_homeCards.TryGetValue(key, out var card))
             {
-                card.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-                HomeCardsGrid.Children.Add(card);
+                bool matchesFav = !_homeFavFilterOnly || pinned;
+                bool matchesQuery = string.IsNullOrEmpty(homeQuery) ||
+                    key.Contains(homeQuery, StringComparison.OrdinalIgnoreCase) ||
+                    (GadgetMeta.TryGetValue(key, out var gm) &&
+                     (gm.Title.Contains(homeQuery, StringComparison.OrdinalIgnoreCase) ||
+                      gm.Desc.Contains(homeQuery, StringComparison.OrdinalIgnoreCase) ||
+                      gm.TagText.Contains(homeQuery, StringComparison.OrdinalIgnoreCase)));
+
+                card.Visibility = (enabled && matchesFav && matchesQuery) ? Visibility.Visible : Visibility.Collapsed;
+                if (card.Visibility == Visibility.Visible)
+                    HomeCardsGrid.Children.Add(card);
             }
         }
-        SidebarFavoritesSection.Visibility = favCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        SidebarFavEmptyHint.Visibility = favCount == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SidebarGadgetsPanel.Visibility = s.SidebarFavoritesOnly ? Visibility.Collapsed : Visibility.Visible;
+        SidebarFavDivider.Visibility = s.SidebarFavoritesOnly ? Visibility.Collapsed : Visibility.Visible;
+        ChkSidebarFavOnly.IsChecked = s.SidebarFavoritesOnly;
+        BtnToggleSidebarFavOnly.Content = s.SidebarFavoritesOnly ? "絞込 ON" : "全表示";
+        SetPill(BtnToggleSidebarFavOnly, s.SidebarFavoritesOnly);
+
+        SetPill(BtnHomeFilterAll, !_homeFavFilterOnly);
+        SetPill(BtnHomeFilterFav, _homeFavFilterOnly);
 
         bool pulseOn = s.IsGadgetEnabled("pulse");
         SideLiveStatusBox.Visibility = pulseOn ? Visibility.Visible : Visibility.Collapsed;
@@ -579,6 +650,31 @@ public partial class ZenHubWindow : Window
         _settingsService.Current.ShowSidebarSubtitles = ChkSidebarSubtitles.IsChecked == true;
         _settingsService.Save();
         ApplySidebarSubtitles(_settingsService.Current.ShowSidebarSubtitles);
+    }
+
+    private void BtnToggleSidebarFavOnly_Click(object sender, RoutedEventArgs e)
+    {
+        _settingsService.Current.SidebarFavoritesOnly = !_settingsService.Current.SidebarFavoritesOnly;
+        _settingsService.Save();
+        SyncSettingsUi(_settingsService.Current);
+    }
+
+    private void ChkSidebarFavOnly_Click(object sender, RoutedEventArgs e)
+    {
+        _settingsService.Current.SidebarFavoritesOnly = ChkSidebarFavOnly.IsChecked == true;
+        _settingsService.Save();
+        SyncSettingsUi(_settingsService.Current);
+    }
+
+    private void TxtHomeSearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (IsLoaded) SyncSettingsUi(_settingsService.Current);
+    }
+
+    private void BtnHomeFilter_Click(object sender, RoutedEventArgs e)
+    {
+        _homeFavFilterOnly = ReferenceEquals(sender, BtnHomeFilterFav);
+        SyncSettingsUi(_settingsService.Current);
     }
 
     private void RebuildGadgetManagerRows(ZenSettings s, List<string> order)
@@ -953,7 +1049,7 @@ public partial class ZenHubWindow : Window
         TxtUpdateStatus.Foreground = NavInactiveFg;
         TxtUpdateStatus.Text = "GitHub Releases を確認中…";
 
-        var res = await GitHubUpdateChecker.CheckLatestAsync("4.1.0");
+        var res = await GitHubUpdateChecker.CheckLatestAsync("4.1.1");
         _lastUpdateCheck = res;
         _latestReleaseUrl = res.ReleaseUrl;
         TxtUpdateStatus.Text = res.Message;

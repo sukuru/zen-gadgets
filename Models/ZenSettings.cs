@@ -32,6 +32,7 @@ public sealed class ZenSettings
     public GadgetPresentationMode PresentationMode { get; set; } = GadgetPresentationMode.UnifiedHub;
     public bool AutoStart { get; set; } = false;
     public bool ShowSidebarSubtitles { get; set; } = true;
+    public bool SidebarFavoritesOnly { get; set; } = true;
     public List<string> PinnedGadgets { get; set; } = new() { "pulse", "launch", "audio", "profiles" };
     public List<string> GadgetOrder { get; set; } = new(DefaultGadgetKeys);
     public Dictionary<string, bool> EnabledGadgets { get; set; } = new(StringComparer.OrdinalIgnoreCase)
