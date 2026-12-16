@@ -1,0 +1,156 @@
+<UserControl x:Class="ZenGadgets.Gadgets.Profiles.ZenProfilesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="Zen Profiles — シーン別の一括連動マクロ" Foreground="#F8FAFC" FontSize="17" FontWeight="Bold"/>
+                <TextBlock Text="「ゲーム」「集中」「離席」などのシーンごとに、音声出力・アプリ音量・スリープ防止・画面オフ・タイマーを 1 ボタンで一括実行します。"
+                           Foreground="#94A3B8" FontSize="11.5" Margin="0,2,0,0"/>
+            </StackPanel>
+            <Button Style="{StaticResource PrimaryButtonStyle}" Content="＋ 新規プロファイル" Padding="12,5"
+                    HorizontalAlignment="Right" VerticalAlignment="Center" Click="BtnNew_Click"/>
+        </Grid>
+
+        <!-- Split: Profiles List + Editor -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.15*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="0.95*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: Profile Cards -->
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+                <ItemsControl x:Name="ProfileList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}"
+                                    BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                        <TextBlock Text="{Binding Name}" Foreground="#F8FAFC" FontSize="13.5" FontWeight="Bold"/>
+                                        <TextBlock Text="{Binding SummaryText}" Foreground="#94A3B8" FontSize="10.5"
+                                                   TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Style="{StaticResource PrimaryButtonStyle}" Content="実行 ▶" Padding="12,5"
+                                                Margin="0,0,6,0" Tag="{Binding Raw}" Click="BtnRun_Click"/>
+                                        <Button Style="{StaticResource PillToggleButtonStyle}" Content="編集" Margin="0,0,6,0"
+                                                Tag="{Binding Raw}" Click="BtnEdit_Click"/>
+                                        <Button Style="{StaticResource DangerButtonStyle}" Content="削除"
+                                                Tag="{Binding Raw}" Click="BtnDelete_Click"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <!-- Right: Profile Editor -->
+            <Border Grid.Column="2" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}"
+                    BorderThickness="1" CornerRadius="10" Padding="13,11">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="プロファイル編集" Foreground="#38BDF8" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,9"/>
+
+                        <TextBlock Text="名前" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3"/>
+                        <TextBox x:Name="TxtName" Style="{StaticResource ZenTextBoxStyle}" Height="28" Margin="0,0,0,8"/>
+
+                        <TextBlock Text="音声出力デバイス（部分一致・空欄で変更なし）" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3"/>
+                        <TextBox x:Name="TxtAudioDev" Style="{StaticResource ZenTextBoxStyle}" Height="28" Margin="0,0,0,8"
+                                 ToolTip="例: ヘッド / AG06 / GD242UD"/>
+
+                        <TextBlock Text="アプリ別音量（例: Discord=100, chrome=35）" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3"/>
+                        <TextBox x:Name="TxtAppVols" Style="{StaticResource ZenTextBoxStyle}" Height="28" Margin="0,0,0,8"/>
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="マスターミュート" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3"/>
+                                <ComboBox x:Name="CmbMute" Style="{StaticResource ZenComboBoxStyle}" SelectedIndex="0">
+                                    <ComboBoxItem Content="変更しない" Tag="none"/>
+                                    <ComboBoxItem Content="ミュート ON" Tag="mute"/>
+                                    <ComboBoxItem Content="ミュート解除" Tag="unmute"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="スリープ防止 (Awake)" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3"/>
+                                <ComboBox x:Name="CmbAwake" Style="{StaticResource ZenComboBoxStyle}" SelectedIndex="0">
+                                    <ComboBoxItem Content="変更しない" Tag="none"/>
+                                    <ComboBoxItem Content="無期限で ON" Tag="on"/>
+                                    <ComboBoxItem Content="1時間 ON" Tag="60"/>
+                                    <ComboBoxItem Content="2時間 ON" Tag="120"/>
+                                    <ComboBoxItem Content="解除 (OFF)" Tag="off"/>
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="画面オフ (Screen)" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3"/>
+                                <ComboBox x:Name="CmbScreen" Style="{StaticResource ZenComboBoxStyle}" SelectedIndex="0">
+                                    <ComboBoxItem Content="変更しない" Tag="none"/>
+                                    <ComboBoxItem Content="全画面オフ" Tag="blackout"/>
+                                    <ComboBoxItem Content="全画面復帰" Tag="wake"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="タイマー (Timer)" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3"/>
+                                <ComboBox x:Name="CmbTimer" Style="{StaticResource ZenComboBoxStyle}" SelectedIndex="0">
+                                    <ComboBoxItem Content="変更しない" Tag="none"/>
+                                    <ComboBoxItem Content="ポモドーロ 25分" Tag="pomodoro"/>
+                                    <ComboBoxItem Content="3分タイマー" Tag="3"/>
+                                    <ComboBoxItem Content="15分タイマー" Tag="15"/>
+                                    <ComboBoxItem Content="停止 / リセット" Tag="stop"/>
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="モニター輝度% (空欄=維持)" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3"/>
+                                <TextBox x:Name="TxtDim" Style="{StaticResource ZenTextBoxStyle}" Height="28" ToolTip="0〜100"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="同時起動アプリ (Launch名)" Foreground="#94A3B8" FontSize="11" Margin="0,0,0,3"/>
+                                <TextBox x:Name="TxtLaunch" Style="{StaticResource ZenTextBoxStyle}" Height="28"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Button Style="{StaticResource PrimaryButtonStyle}" Content="プロファイルを保存" HorizontalAlignment="Right"
+                                Padding="14,5" Click="BtnSave_Click"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <!-- Status -->
+        <Border Grid.Row="2" Background="#121B2B" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                CornerRadius="8" Padding="10,6" Margin="0,8,0,0">
+            <TextBlock x:Name="TxtStatus" Text="実行したいシーンの「実行 ▶」を押すか、Alt+Space の Zen Palette から呼び出せます。" Foreground="#94A3B8" FontSize="11"/>
+        </Border>
+    </Grid>
+</UserControl>

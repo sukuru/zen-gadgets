@@ -1,0 +1,13 @@
+<Window x:Class="ZenGadgets.Gadgets.Dim.DimOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        IsHitTestVisible="False"
+        Focusable="False"
+        ResizeMode="NoResize">
+    <Border x:Name="TintRect" Background="#00000000"/>
+</Window>

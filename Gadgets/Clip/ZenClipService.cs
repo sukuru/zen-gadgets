@@ -201,6 +201,23 @@ public sealed class ZenClipService : IDisposable
         }
     }
 
+    public bool CopySecretWithoutHistory(string text)
+    {
+        try
+        {
+            _suppressCapture = true;
+            Clipboard.SetText(text);
+            return true;
+        }
+        catch { return false; }
+        finally
+        {
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Background,
+                new Action(() => _suppressCapture = false));
+        }
+    }
+
     public void Reload()
     {
         Load();

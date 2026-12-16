@@ -8,12 +8,18 @@ using ZenGadgets.Gadgets.Audio;
 using ZenGadgets.Gadgets.Clean;
 using ZenGadgets.Gadgets.Clip;
 using ZenGadgets.Gadgets.ColorPicker;
+using ZenGadgets.Gadgets.Dev;
+using ZenGadgets.Gadgets.Dim;
 using ZenGadgets.Gadgets.Eject;
+using ZenGadgets.Gadgets.Grid;
+using ZenGadgets.Gadgets.Guard;
 using ZenGadgets.Gadgets.Launch;
 using ZenGadgets.Gadgets.Net;
 using ZenGadgets.Gadgets.Note;
 using ZenGadgets.Gadgets.Ocr;
+using ZenGadgets.Gadgets.Pass;
 using ZenGadgets.Gadgets.Pin;
+using ZenGadgets.Gadgets.Profiles;
 using ZenGadgets.Gadgets.Qr;
 using ZenGadgets.Gadgets.Rename;
 using ZenGadgets.Gadgets.Screen;
@@ -37,7 +43,9 @@ public static class ZenCliHandler
         "help", "--help", "-h", "version", "--version",
         "status", "launch", "tidy", "eject", "clean", "awake", "clip", "screen",
         "pin", "audio", "note", "snap", "rename",
-        "color", "ocr", "timer", "net", "qr", "backup", "update", "gadgets", "selftest"
+        "color", "ocr", "timer", "net", "qr",
+        "profiles", "dim", "grid", "dev", "pass",
+        "backup", "update", "gadgets", "selftest"
     };
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -74,7 +82,7 @@ public static class ZenCliHandler
             return cmd switch
             {
                 "help" or "--help" or "-h" => HandleHelp(json),
-                "version" or "--version" => PrintOk(json, new { version = "3.1.0", product = "Zen Gadgets" }, "Zen Gadgets 3.1.0"),
+                "version" or "--version" => PrintOk(json, new { version = "4.0.0", product = "Zen Gadgets" }, "Zen Gadgets 4.0.0"),
                 "status" => HandleStatus(json),
                 "launch" => HandleLaunch(rest, json),
                 "eject" => HandleEject(rest, json),
@@ -93,6 +101,11 @@ public static class ZenCliHandler
                 "timer" => HandleTimer(rest, json),
                 "net" => HandleNet(rest, json),
                 "qr" => HandleQr(rest, json),
+                "profiles" => HandleProfiles(rest, json),
+                "dim" => HandleDim(rest, json),
+                "grid" => HandleGrid(rest, json),
+                "dev" => HandleDev(rest, json),
+                "pass" => HandlePass(rest, json),
                 "backup" => HandleBackup(rest, json),
                 "update" => HandleUpdate(rest, json),
                 "gadgets" => HandleGadgets(rest, json),
@@ -1106,16 +1119,217 @@ public static class ZenCliHandler
         return PrintError(json, "Usage: backup <export|import> <file.json>");
     }
 
+    // ==================== profiles ====================
+    private static int HandleProfiles(string[] args, bool json)
+    {
+        var svc = new ZenProfilesService();
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "list";
+        string[] rest = args.Skip(1).ToArray();
+
+        if (sub == "list")
+        {
+            var list = svc.GetAll();
+            return PrintOk(json, new { count = list.Count, profiles = list },
+                string.Join(Environment.NewLine, list.Select(p => $"[{p.Id}] {p.Name}: {p.Description}")));
+        }
+
+        if (sub == "run")
+        {
+            string? query = GetPositional(rest, 0);
+            if (string.IsNullOrWhiteSpace(query)) return PrintError(json, "Usage: profiles run <id-or-name>");
+            string? reply = SendIpcCommand($"profile-run:{query}");
+            if (reply == null)
+                return PrintError(json, "ZenGadgets resident process is not running. Start with 'ZenGadgets.exe --minimized' first.");
+            return PrintOk(json, new { query, residentReply = reply }, reply);
+        }
+
+        return PrintError(json, "Usage: profiles <list|run> [id-or-name]");
+    }
+
+    // ==================== dim ====================
+    private static int HandleDim(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "list";
+        string[] rest = args.Skip(1).ToArray();
+
+        if (sub == "list")
+        {
+            var mons = ZenDimEngine.GetMonitors();
+            return PrintOk(json, new { count = mons.Count, monitors = mons },
+                string.Join(Environment.NewLine, mons.Select(m => $"{m.FriendlyName}: {(m.DdcSupported ? $"{m.BrightnessPercent}%" : "DDC unsupported")}")));
+        }
+
+        if (sub == "brightness")
+        {
+            string? pctStr = GetPositional(rest, 0);
+            if (!int.TryParse(pctStr, out int pct))
+                return PrintError(json, "Usage: dim brightness <0..100> [--monitor DISPLAY1]");
+
+            string? monQuery = GetOption(rest, "--monitor");
+            var mons = ZenDimEngine.GetMonitors();
+            var targets = string.IsNullOrWhiteSpace(monQuery)
+                ? mons
+                : mons.Where(m => m.DeviceName.Contains(monQuery, StringComparison.OrdinalIgnoreCase) || m.FriendlyName.Contains(monQuery, StringComparison.OrdinalIgnoreCase)).ToList();
+
+            int okCount = 0;
+            foreach (var m in targets)
+            {
+                if (ZenDimEngine.SetMonitorBrightnessPercent(m.Bounds, pct)) okCount++;
+            }
+            return PrintOk(json, new { brightnessPercent = Math.Clamp(pct, 0, 100), updatedMonitors = okCount },
+                $"Set brightness to {Math.Clamp(pct, 0, 100)}% on {okCount} monitor(s).");
+        }
+
+        return PrintError(json, "Usage: dim <list|brightness <0..100>>");
+    }
+
+    // ==================== grid ====================
+    private static int HandleGrid(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "list";
+        string[] rest = args.Skip(1).ToArray();
+
+        if (sub == "list")
+        {
+            var wins = ZenGridEngine.ListWindows();
+            return PrintOk(json, new { count = wins.Count, windows = wins },
+                string.Join(Environment.NewLine, wins.Select((w, i) => $"[{i}] ({w.ProcessName}) {w.Title} [{w.MonitorName} {w.Width}x{w.Height}]")));
+        }
+
+        if (sub == "snap")
+        {
+            string? query = GetPositional(rest, 0);
+            string? zone = GetPositional(rest, 1) ?? "left";
+            if (string.IsNullOrWhiteSpace(query))
+                return PrintError(json, "Usage: grid snap <title-or-process-or-index> <left|right|top|bottom|topleft|topright|bottomleft|bottomright|center75|full>");
+
+            var wins = ZenGridEngine.ListWindows();
+            GridWindowInfo? target = int.TryParse(query, out int idx) && idx >= 0 && idx < wins.Count
+                ? wins[idx]
+                : wins.FirstOrDefault(w => w.Title.Contains(query, StringComparison.OrdinalIgnoreCase) || w.ProcessName.Equals(query, StringComparison.OrdinalIgnoreCase));
+            if (target == null) return PrintError(json, $"Window not found: {query}");
+
+            bool ok = ZenGridEngine.SnapWindow(target.Handle, zone, GetOption(rest, "--monitor"));
+            return ok
+                ? PrintOk(json, new { target.Title, target.ProcessName, zone }, $"Snapped '{target.Title}' -> {zone}")
+                : PrintError(json, $"Failed to snap '{target.Title}'");
+        }
+
+        if (sub == "presets")
+        {
+            var presets = ZenGridEngine.LoadPresets();
+            return PrintOk(json, new { count = presets.Count, presets },
+                presets.Count == 0 ? "No saved presets." : string.Join(Environment.NewLine, presets.Select(p => $"[{p.Id}] {p.Name} ({p.Windows.Count} windows)")));
+        }
+
+        if (sub == "apply")
+        {
+            string? q = GetPositional(rest, 0);
+            if (string.IsNullOrWhiteSpace(q)) return PrintError(json, "Usage: grid apply <preset-name-or-id>");
+            var preset = ZenGridEngine.LoadPresets().FirstOrDefault(p => p.Id.Equals(q, StringComparison.OrdinalIgnoreCase) || p.Name.Contains(q, StringComparison.OrdinalIgnoreCase));
+            if (preset == null) return PrintError(json, $"Preset not found: {q}");
+            int moved = ZenGridEngine.ApplyPreset(preset);
+            return PrintOk(json, new { preset.Name, movedWindows = moved }, $"Applied '{preset.Name}': moved {moved} window(s).");
+        }
+
+        return PrintError(json, "Usage: grid <list|snap|presets|apply>");
+    }
+
+    // ==================== dev ====================
+    private static int HandleDev(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "";
+        string[] rest = args.Skip(1).ToArray();
+        string input = GetPositional(rest, 0) ?? "";
+
+        switch (sub)
+        {
+            case "json":
+            {
+                var (ok, outStr) = ZenDevEngine.FormatJson(input, HasFlag(rest, "--minify"));
+                return ok ? PrintOk(json, new { output = outStr }, outStr) : PrintError(json, outStr);
+            }
+            case "base64":
+            {
+                if (HasFlag(rest, "--decode"))
+                {
+                    var (ok, outStr) = ZenDevEngine.DecodeBase64(input);
+                    return ok ? PrintOk(json, new { output = outStr }, outStr) : PrintError(json, outStr);
+                }
+                string enc = ZenDevEngine.EncodeBase64(input);
+                return PrintOk(json, new { output = enc }, enc);
+            }
+            case "url":
+            {
+                if (HasFlag(rest, "--decode"))
+                {
+                    var (ok, outStr) = ZenDevEngine.DecodeUrl(input);
+                    return ok ? PrintOk(json, new { output = outStr }, outStr) : PrintError(json, outStr);
+                }
+                string enc = ZenDevEngine.EncodeUrl(input);
+                return PrintOk(json, new { output = enc }, enc);
+            }
+            case "hash":
+            {
+                if (File.Exists(input))
+                {
+                    var (ok, s256, s1, m5, sz, rep) = ZenDevEngine.ComputeFileHashes(input);
+                    return ok ? PrintOk(json, new { file = input, sizeBytes = sz, sha256 = s256, sha1 = s1, md5 = m5 }, rep) : PrintError(json, rep);
+                }
+                string rep2 = ZenDevEngine.ComputeTextHashes(input);
+                return PrintOk(json, new { report = rep2 }, rep2);
+            }
+            case "time":
+            {
+                string rep = ZenDevEngine.ConvertTimestamp(input);
+                return PrintOk(json, new { output = rep }, rep);
+            }
+            default:
+                return PrintError(json, "Usage: dev <json|base64|url|hash|time> <input>");
+        }
+    }
+
+    // ==================== pass ====================
+    private static int HandlePass(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "gen";
+        string[] rest = args.Skip(1).ToArray();
+
+        if (sub == "uuid")
+        {
+            string u = ZenPassEngine.GenerateUuidV4();
+            return PrintOk(json, new { uuid = u }, u);
+        }
+
+        if (sub == "phrase")
+        {
+            int words = int.TryParse(GetOption(rest, "--words"), out int w) ? w : 4;
+            string p = ZenPassEngine.GeneratePassphrase(words);
+            var (bits, lbl) = ZenPassEngine.EstimateStrength(p);
+            return PrintOk(json, new { passphrase = p, bits, strength = lbl }, p);
+        }
+
+        int len = int.TryParse(GetOption(rest, "--length"), out int l) ? l : 16;
+        string pw = ZenPassEngine.Generate(new PassOptions
+        {
+            Length = len,
+            IncludeSymbols = !HasFlag(rest, "--no-symbols"),
+            ExcludeAmbiguous = !HasFlag(rest, "--allow-ambiguous")
+        });
+        var (ebits, elbl) = ZenPassEngine.EstimateStrength(pw);
+        return PrintOk(json, new { password = pw, length = pw.Length, bits = ebits, strength = elbl }, pw);
+    }
+
     // ==================== update ====================
     private static int HandleUpdate(string[] args, bool json)
     {
-        var res = GitHubUpdateChecker.CheckLatestAsync("3.1.0").GetAwaiter().GetResult();
+        var res = GitHubUpdateChecker.CheckLatestAsync("4.0.0").GetAwaiter().GetResult();
         return res.Success
             ? PrintOk(json, res, res.Message)
             : PrintError(json, res.Message, res);
     }
 
-    // ==================== selftest (instantiates all 18 tabs & views) ====================
+    // ==================== selftest (instantiates all 27 tabs & views) ====================
     private static int HandleSelfTest(bool json)
     {
         var settings = new ZenSettingsService();
@@ -1127,15 +1341,20 @@ public static class ZenCliHandler
         var note = new ZenNoteService();
         var color = new ZenColorService();
         using var timer = new ZenGadgets.Gadgets.FocusTimer.ZenTimerService();
+        var profiles = new ZenProfilesService();
+        using var dim = new ZenDimService();
+        using var guard = new ZenGuardService();
 
         var hub = new ZenGadgets.Views.ZenHubWindow(
             settings, awake, clip, screen,
-            () => launch, () => note, () => color, () => timer);
+            () => launch, () => note, () => color, () => timer,
+            () => profiles, () => dim, () => guard, _ => "OK");
 
         string[] tabs =
         {
-            "Home", "Pulse", "Launch", "Tidy", "Eject", "Clean", "Awake", "Clip", "Screen",
-            "Pin", "Audio", "Note", "Snap", "Rename", "Color", "Ocr", "Timer", "Net", "Qr", "Settings"
+            "Home", "Pulse", "Launch", "Profiles", "Tidy", "Eject", "Clean", "Awake", "Clip", "Screen",
+            "Pin", "Audio", "Dim", "Grid", "Note", "Snap", "Rename", "Color", "Ocr", "Timer",
+            "Net", "Qr", "Dev", "Pass", "Ruler", "Guard", "Settings"
         };
         var passed = new List<string>();
         foreach (string tab in tabs)
@@ -1213,12 +1432,17 @@ public static class ZenCliHandler
             "timer start <min>|pomodoro|stop|status [--json]  : Control Pomodoro & countdown timer (via resident)",
             "net ports|adapters|ip|wol ... [--json]           : Listening ports, local/public IP, Wake-on-LAN",
             "qr generate|wifi <text> --out <file.png> [--json]: Pure offline QR code generator",
+            "profiles list|run <id-or-name> [--json]          : List or execute scene macro profiles (via resident)",
+            "dim list|brightness <0..100> [--monitor X] [--json] : Inspect or adjust monitor DDC/CI brightness",
+            "grid list|snap|presets|apply ... [--json]        : Snap windows to zones or apply layout presets",
+            "dev json|base64|url|hash|time <input> [--json]   : Offline developer data/hash conversions",
+            "pass gen|phrase|uuid [--length N] [--json]       : Cryptographic password / passphrase / UUID generator",
             "backup export|import <file.json> [--json]        : Export or import all Zen Gadgets settings",
             "update check [--json]                            : Manually check GitHub Releases for updates",
             "gadgets list|enable|disable|order ... [--json]   : Manage gadget ON/OFF and display order"
         };
-        return PrintOk(json, new { product = "Zen Gadgets", version = "3.1.0", commands },
-            "Zen Gadgets v3.1.0 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
+        return PrintOk(json, new { product = "Zen Gadgets", version = "4.0.0", commands },
+            "Zen Gadgets v4.0.0 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
     }
 
     // ==================== IPC & Helpers ====================
@@ -1251,7 +1475,8 @@ public static class ZenCliHandler
                 if (a is "--name" or "--category" or "--args" or "--icon" or "--mode" or "--categories" or "--limit" or "--title" or "--minutes" or "--monitor"
                     or "--topmost" or "--opacity" or "--query" or "--content" or "--format" or "--quality" or "--max-edge" or "--out"
                     or "--find" or "--replace" or "--prefix" or "--suffix" or "--start" or "--digits" or "--ext"
-                    or "--lang" or "--label" or "--ip" or "--port" or "--pass")
+                    or "--lang" or "--label" or "--ip" or "--port" or "--pass"
+                    or "--words" or "--length")
                     i++; // skip option value
                 continue;
             }

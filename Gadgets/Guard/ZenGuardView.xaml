@@ -1,0 +1,52 @@
+<UserControl x:Class="ZenGadgets.Gadgets.Guard.ZenGuardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="Zen Guard — キーボード掃除・誤入力防止ロック" Foreground="#F8FAFC" FontSize="17" FontWeight="Bold"/>
+            <TextBlock Text="画面は映したまま、キーボードの掃除中や離席中の誤打鍵だけを安全にブロックします。マウスクリックまたは Ctrl+Alt+U で即解除できます。"
+                       Foreground="#94A3B8" FontSize="11.5" Margin="0,2,0,0"/>
+        </StackPanel>
+
+        <!-- Main Lock Card -->
+        <Border Grid.Row="1" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}"
+                BorderThickness="1" CornerRadius="12" Padding="20,18" Margin="0,0,0,12">
+            <StackPanel HorizontalAlignment="Center">
+                <Border x:Name="StateBadge" CornerRadius="8" Background="#1E293B" Padding="12,4" HorizontalAlignment="Center" Margin="0,0,0,10">
+                    <TextBlock x:Name="TxtState" Text="現在: ロック解除中" Foreground="#94A3B8" FontSize="13" FontWeight="Bold"/>
+                </Border>
+
+                <TextBlock x:Name="TxtBlocked" Text="ブロックしたキー入力: 0 回" Foreground="#64748B" FontSize="11.5"
+                           HorizontalAlignment="Center" Margin="0,0,0,14"/>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,12">
+                    <Button x:Name="BtnLock60" Style="{StaticResource PrimaryButtonStyle}" Content="60秒ロック開始（掃除向け）"
+                            Padding="14,7" Margin="0,0,8,0" Click="BtnLock60_Click"/>
+                    <Button x:Name="BtnLockInf" Style="{StaticResource PillToggleButtonStyle}" Content="無期限ロック開始"
+                            Padding="12,7" Margin="0,0,8,0" Click="BtnLockInf_Click"/>
+                    <Button x:Name="BtnUnlock" Style="{StaticResource DangerButtonStyle}" Content="ロック解除"
+                            Padding="14,7" IsEnabled="False" Click="BtnUnlock_Click"/>
+                </StackPanel>
+
+                <TextBlock Text="※ マウス操作は常に有効です。キーボードのみで解除したい場合は Ctrl + Alt + U を押してください。"
+                           Foreground="#64748B" FontSize="10.5" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Status -->
+        <Border Grid.Row="3" Background="#121B2B" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                CornerRadius="8" Padding="10,6" Margin="0,8,0,0">
+            <TextBlock x:Name="TxtStatus" Text="待機中（フック未登録・負荷ゼロ）" Foreground="#94A3B8" FontSize="11"/>
+        </Border>
+    </Grid>
+</UserControl>

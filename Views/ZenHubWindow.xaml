@@ -75,7 +75,7 @@
                         </Border>
                         <TextBlock Text="Zen Gadgets" Foreground="#F8FAFC" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
                         <Border CornerRadius="8" Background="#1838BDF8" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="v3.1.0" Foreground="#38BDF8" FontSize="10" FontWeight="SemiBold"/>
+                            <TextBlock Text="v4.0.0" Foreground="#38BDF8" FontSize="10" FontWeight="SemiBold"/>
                         </Border>
                         <Button Style="{StaticResource PillToggleButtonStyle}" Content="コマンド検索 (Alt+Space)"
                                 Padding="8,2" FontSize="10" Margin="10,0,0,0" VerticalAlignment="Center"
@@ -128,6 +128,13 @@
                                         <TextBlock Text="ホーム" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+
+                                <!-- ★ Pinned Favorites Section -->
+                                <StackPanel x:Name="SidebarFavoritesSection" Visibility="Collapsed" Margin="0,2,0,4">
+                                    <TextBlock Text="★ お気に入り" Foreground="#FBBF24" FontSize="9.5" FontWeight="Bold" Margin="10,2,0,4"/>
+                                    <StackPanel x:Name="SidebarFavoritesPanel"/>
+                                    <Rectangle Height="1" Fill="#1E293B" Margin="4,4,4,4"/>
+                                </StackPanel>
 
                                 <StackPanel x:Name="SidebarGadgetsPanel">
                                     <Button x:Name="NavPulse" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Pulse">
@@ -327,6 +334,83 @@
                                             <StackPanel VerticalAlignment="Center">
                                                 <TextBlock Text="Zen QR"/>
                                                 <TextBlock x:Name="SubNavQr" Text="オフラインQR生成" Foreground="#64748B" FontSize="9.5" FontWeight="Normal" Margin="0,0.5,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button x:Name="NavProfiles" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Profiles">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                                                  Data="M 2,3 H 12 M 2,7 H 9 M 2,11 H 12 M 10,5.5 L 12.5,7 L 10,8.5 Z"/>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Zen Profiles"/>
+                                                <TextBlock x:Name="SubNavProfiles" Text="シーン連動マクロ" Foreground="#64748B" FontSize="9.5" FontWeight="Normal" Margin="0,0.5,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button x:Name="NavDim" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Dim">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                                                  Data="M 7,1.5 V 3 M 7,11 V 12.5 M 1.5,7 H 3 M 11,7 H 12.5 M 4.5,7 A 2.5,2.5 0 1 0 9.5,7 A 2.5,2.5 0 1 0 4.5,7"/>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Zen Dim"/>
+                                                <TextBlock x:Name="SubNavDim" Text="モニター輝度・減光" Foreground="#64748B" FontSize="9.5" FontWeight="Normal" Margin="0,0.5,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button x:Name="NavGrid" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Grid">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                                                  Data="M 1.5,2 H 12.5 V 12 H 1.5 Z M 7,2 V 12 M 7,7 H 12.5"/>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Zen Grid"/>
+                                                <TextBlock x:Name="SubNavGrid" Text="ウィンドウ配置整列" Foreground="#64748B" FontSize="9.5" FontWeight="Normal" Margin="0,0.5,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button x:Name="NavDev" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Dev">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                                                  Data="M 5,3 L 1.5,7 L 5,11 M 9,3 L 12.5,7 L 9,11 M 8,2.5 L 6,11.5"/>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Zen Dev"/>
+                                                <TextBlock x:Name="SubNavDev" Text="JSON/Base64/ハッシュ" Foreground="#64748B" FontSize="9.5" FontWeight="Normal" Margin="0,0.5,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button x:Name="NavPass" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Pass">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                                                  Data="M 4.5,6.5 A 2.5,2.5 0 1 0 4.5,11.5 A 2.5,2.5 0 1 0 4.5,6.5 M 7,9 H 13 M 11,9 V 11.5"/>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Zen Pass"/>
+                                                <TextBlock x:Name="SubNavPass" Text="パスワード生成" Foreground="#64748B" FontSize="9.5" FontWeight="Normal" Margin="0,0.5,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button x:Name="NavRuler" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Ruler">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                                                  Data="M 1.5,5 H 12.5 V 9.5 H 1.5 Z M 4.5,5 V 7 M 7,5 V 8 M 9.5,5 V 7"/>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Zen Ruler"/>
+                                                <TextBlock x:Name="SubNavRuler" Text="ピクセル定規" Foreground="#64748B" FontSize="9.5" FontWeight="Normal" Margin="0,0.5,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button x:Name="NavGuard" Style="{StaticResource NavButtonStyle}" Click="Nav_Click" Tag="Guard">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="14" Height="14" Stretch="Uniform" Margin="0,0,10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                                                  Data="M 7,1.5 L 12,3.5 V 7.5 C 12,10.2 9.8,12.2 7,13 C 4.2,12.2 2,10.2 2,7.5 V 3.5 Z"/>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Zen Guard"/>
+                                                <TextBlock x:Name="SubNavGuard" Text="キーボード掃除ロック" Foreground="#64748B" FontSize="9.5" FontWeight="Normal" Margin="0,0.5,0,0"/>
                                             </StackPanel>
                                         </StackPanel>
                                     </Button>
@@ -783,6 +867,153 @@
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
+
+                                <!-- 19. Zen Profiles -->
+                                <Border x:Name="CardHomeProfiles" Style="{StaticResource HomeCardBorder}">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <Border Width="30" Height="30" CornerRadius="8" Background="#1A34D399" Margin="0,0,9,0">
+                                                <Path Width="14" Height="14" Stretch="Uniform" Stroke="#34D399" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Data="M 2,3 H 12 M 2,7 H 9 M 2,11 H 12"/>
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Zen Profiles" Foreground="#F8FAFC" FontSize="14" FontWeight="Bold"/>
+                                                <TextBlock Text="シーン別の一括連動マクロ" Foreground="#94A3B8" FontSize="10.5"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <TextBlock Text="ゲーム・集中・離席などのシーンごとに音声出力・音量・Awake・画面オフを1ボタン実行。" Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="開く" Padding="12,4" FontSize="11.5" Margin="0,0,6,0" Tag="Profiles" Click="Nav_Click"/>
+                                            <Button Style="{StaticResource PillToggleButtonStyle}" Content="別ウィンドウ" FontSize="11" Tag="profiles" Click="BtnOpenStandalone_Click"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- 20. Zen Dim -->
+                                <Border x:Name="CardHomeDim" Style="{StaticResource HomeCardBorder}">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <Border Width="30" Height="30" CornerRadius="8" Background="#1AFBBF24" Margin="0,0,9,0">
+                                                <Path Width="14" Height="14" Stretch="Uniform" Stroke="#FBBF24" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Data="M 7,1.5 V 3 M 7,11 V 12.5 M 1.5,7 H 3 M 11,7 H 12.5 M 4.5,7 A 2.5,2.5 0 1 0 9.5,7 A 2.5,2.5 0 1 0 4.5,7"/>
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Zen Dim" Foreground="#F8FAFC" FontSize="14" FontWeight="Bold"/>
+                                                <TextBlock Text="モニター別輝度 &amp; 夜間減光" Foreground="#94A3B8" FontSize="10.5"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <TextBlock Text="各モニターの DDC/CI 輝度スライダーと、深夜作業用のクリックスルー減光フィルター。" Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="開く" Padding="12,4" FontSize="11.5" Margin="0,0,6,0" Tag="Dim" Click="Nav_Click"/>
+                                            <Button Style="{StaticResource PillToggleButtonStyle}" Content="別ウィンドウ" FontSize="11" Tag="dim" Click="BtnOpenStandalone_Click"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- 21. Zen Grid -->
+                                <Border x:Name="CardHomeGrid" Style="{StaticResource HomeCardBorder}">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <Border Width="30" Height="30" CornerRadius="8" Background="#1A38BDF8" Margin="0,0,9,0">
+                                                <Path Width="14" Height="14" Stretch="Uniform" Stroke="#38BDF8" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Data="M 1.5,2 H 12.5 V 12 H 1.5 Z M 7,2 V 12 M 7,7 H 12.5"/>
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Zen Grid" Foreground="#F8FAFC" FontSize="14" FontWeight="Bold"/>
+                                                <TextBlock Text="ウィンドウ配置 &amp; プリセット" Foreground="#94A3B8" FontSize="10.5"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <TextBlock Text="左右・上下・4隅へのワンクリック整列＆マルチモニター配置の保存・一括復元。" Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="開く" Padding="12,4" FontSize="11.5" Margin="0,0,6,0" Tag="Grid" Click="Nav_Click"/>
+                                            <Button Style="{StaticResource PillToggleButtonStyle}" Content="別ウィンドウ" FontSize="11" Tag="grid" Click="BtnOpenStandalone_Click"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- 22. Zen Dev -->
+                                <Border x:Name="CardHomeDev" Style="{StaticResource HomeCardBorder}">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <Border Width="30" Height="30" CornerRadius="8" Background="#1AA78BFA" Margin="0,0,9,0">
+                                                <Path Width="14" Height="14" Stretch="Uniform" Stroke="#A78BFA" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Data="M 5,3 L 1.5,7 L 5,11 M 9,3 L 12.5,7 L 9,11"/>
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Zen Dev" Foreground="#F8FAFC" FontSize="14" FontWeight="Bold"/>
+                                                <TextBlock Text="JSON / Base64 / ハッシュ変換" Foreground="#94A3B8" FontSize="10.5"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <TextBlock Text="外部送信ゼロで JSON 整形・Base64・URL・Unix秒・ファイル SHA-256 をローカル変換。" Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="開く" Padding="12,4" FontSize="11.5" Margin="0,0,6,0" Tag="Dev" Click="Nav_Click"/>
+                                            <Button Style="{StaticResource PillToggleButtonStyle}" Content="別ウィンドウ" FontSize="11" Tag="dev" Click="BtnOpenStandalone_Click"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- 23. Zen Pass -->
+                                <Border x:Name="CardHomePass" Style="{StaticResource HomeCardBorder}">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <Border Width="30" Height="30" CornerRadius="8" Background="#1A34D399" Margin="0,0,9,0">
+                                                <Path Width="14" Height="14" Stretch="Uniform" Stroke="#34D399" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Data="M 4.5,6.5 A 2.5,2.5 0 1 0 4.5,11.5 A 2.5,2.5 0 1 0 4.5,6.5 M 7,9 H 13"/>
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Zen Pass" Foreground="#F8FAFC" FontSize="14" FontWeight="Bold"/>
+                                                <TextBlock Text="オフライン強固パスワード生成" Foreground="#94A3B8" FontSize="10.5"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <TextBlock Text="暗号学的乱数で安全なパスワード・UUID を生成し、履歴に残さずコピー。" Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="開く" Padding="12,4" FontSize="11.5" Margin="0,0,6,0" Tag="Pass" Click="Nav_Click"/>
+                                            <Button Style="{StaticResource PillToggleButtonStyle}" Content="別ウィンドウ" FontSize="11" Tag="pass" Click="BtnOpenStandalone_Click"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- 24. Zen Ruler -->
+                                <Border x:Name="CardHomeRuler" Style="{StaticResource HomeCardBorder}">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <Border Width="30" Height="30" CornerRadius="8" Background="#1A60A5FA" Margin="0,0,9,0">
+                                                <Path Width="14" Height="14" Stretch="Uniform" Stroke="#60A5FA" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Data="M 1.5,5 H 12.5 V 9.5 H 1.5 Z M 4.5,5 V 7 M 7,5 V 8"/>
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Zen Ruler" Foreground="#F8FAFC" FontSize="14" FontWeight="Bold"/>
+                                                <TextBlock Text="画面ピクセル定規 &amp; 比率" Foreground="#94A3B8" FontSize="10.5"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <TextBlock Text="画面上の任意範囲をドラッグして幅・高さ(px)・対角線・アスペクト比を計測。" Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="開く" Padding="12,4" FontSize="11.5" Margin="0,0,6,0" Tag="Ruler" Click="Nav_Click"/>
+                                            <Button Style="{StaticResource PillToggleButtonStyle}" Content="別ウィンドウ" FontSize="11" Tag="ruler" Click="BtnOpenStandalone_Click"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- 25. Zen Guard -->
+                                <Border x:Name="CardHomeGuard" Style="{StaticResource HomeCardBorder}">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <Border Width="30" Height="30" CornerRadius="8" Background="#1AFB7185" Margin="0,0,9,0">
+                                                <Path Width="14" Height="14" Stretch="Uniform" Stroke="#FB7185" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Data="M 7,1.5 L 12,3.5 V 7.5 C 12,10.2 9.8,12.2 7,13 C 4.2,12.2 2,10.2 2,7.5 V 3.5 Z"/>
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Zen Guard" Foreground="#F8FAFC" FontSize="14" FontWeight="Bold"/>
+                                                <TextBlock Text="キーボード掃除・誤打鍵ロック" Foreground="#94A3B8" FontSize="10.5"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <TextBlock Text="画面は映したままキー入力だけを一時ブロック。タイマー自動解除＆Ctrl+Alt+U解除。" Foreground="#94A3B8" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="開く" Padding="12,4" FontSize="11.5" Margin="0,0,6,0" Tag="Guard" Click="Nav_Click"/>
+                                            <Button Style="{StaticResource PillToggleButtonStyle}" Content="別ウィンドウ" FontSize="11" Tag="guard" Click="BtnOpenStandalone_Click"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
                             </UniformGrid>
 
                             <!-- Presentation Mode Strip -->
@@ -1044,6 +1275,13 @@
                     <ContentControl x:Name="PageTimer" Visibility="Collapsed"/>
                     <ContentControl x:Name="PageNet" Visibility="Collapsed"/>
                     <ContentControl x:Name="PageQr" Visibility="Collapsed"/>
+                    <ContentControl x:Name="PageProfiles" Visibility="Collapsed"/>
+                    <ContentControl x:Name="PageDim" Visibility="Collapsed"/>
+                    <ContentControl x:Name="PageGrid" Visibility="Collapsed"/>
+                    <ContentControl x:Name="PageDev" Visibility="Collapsed"/>
+                    <ContentControl x:Name="PagePass" Visibility="Collapsed"/>
+                    <ContentControl x:Name="PageRuler" Visibility="Collapsed"/>
+                    <ContentControl x:Name="PageGuard" Visibility="Collapsed"/>
 
                     <!-- PAGE: Settings -->
                     <ScrollViewer x:Name="PageSettings" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
@@ -1209,7 +1447,7 @@
                                 <StackPanel>
                                     <Grid>
                                         <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="Zen Gadgets v3.1.0 — 全18ガジェット + アプリ別音量ミキサー + Palette / 省メモリ最適化版" Foreground="#CBD5E1" FontSize="12" FontWeight="SemiBold"/>
+                                            <TextBlock Text="Zen Gadgets v4.0.0 — 全25ガジェット + ★お気に入りピン + シーン連動 + AI CLI" Foreground="#CBD5E1" FontSize="12" FontWeight="SemiBold"/>
                                             <TextBlock Text="ウィンドウを閉じるとタスクバー右端のトレイへ格納されます。" Foreground="#64748B" FontSize="11" Margin="0,2,0,0"/>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">

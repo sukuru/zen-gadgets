@@ -5,6 +5,7 @@ using System.Drawing.Text;
 using System.Windows.Forms;
 using ZenGadgets.Gadgets.Audio;
 using ZenGadgets.Gadgets.Launch;
+using ZenGadgets.Gadgets.Profiles;
 using ZenGadgets.Models;
 using ZenGadgets.Native;
 
@@ -35,6 +36,13 @@ public sealed class TrayIconService : IDisposable
     private ToolStripMenuItem _miTimerMenu = null!;
     private ToolStripMenuItem _miNet = null!;
     private ToolStripMenuItem _miQr = null!;
+    private ToolStripMenuItem _miProfilesMenu = null!;
+    private ToolStripMenuItem _miDim = null!;
+    private ToolStripMenuItem _miGrid = null!;
+    private ToolStripMenuItem _miDev = null!;
+    private ToolStripMenuItem _miPass = null!;
+    private ToolStripMenuItem _miRuler = null!;
+    private ToolStripMenuItem _miGuard = null!;
     private ToolStripSeparator _sepAfterHub = null!;
     private ToolStripSeparator _sepWidget = null!;
     private Dictionary<string, ToolStripMenuItem> _gadgetMenuMap = new();
@@ -60,6 +68,8 @@ public sealed class TrayIconService : IDisposable
     public event Action<string>? OpenGadgetRequested;
     public event Action<LaunchItem>? LaunchFavoriteRequested;
     public event Action? LaunchMenuOpening;
+    public event Action<string>? ProfileRunRequested;
+    public event Action? ProfilesMenuOpening;
     public event Action<string>? AudioDeviceSwitchRequested;
     public event Action? AudioMenuOpening;
     public event Action<int>? TimerPresetRequested; // -1=Reset, 0=Pomodoro25, >0=Minutes
@@ -201,10 +211,25 @@ public sealed class TrayIconService : IDisposable
         _miNet = AddGadgetMenuItem(menu, "Zen Net（ポート監視・IP・WoL）", () => OpenGadgetRequested?.Invoke("net"));
         _miQr = AddGadgetMenuItem(menu, "Zen QR（オフライン QR 生成）", () => OpenGadgetRequested?.Invoke("qr"));
 
+        _miProfilesMenu = new ToolStripMenuItem("Zen Profiles（シーン連動マクロ）");
+        _miProfilesMenu.DropDownOpening += (_, _) => ProfilesMenuOpening?.Invoke();
+        var miProfOpen = new ToolStripMenuItem("Zen Profiles 画面を開く");
+        miProfOpen.Click += (_, _) => OpenGadgetRequested?.Invoke("profiles");
+        _miProfilesMenu.DropDownItems.Add(miProfOpen);
+        menu.Items.Add(_miProfilesMenu);
+
+        _miDim = AddGadgetMenuItem(menu, "Zen Dim（モニター別輝度・減光）", () => OpenGadgetRequested?.Invoke("dim"));
+        _miGrid = AddGadgetMenuItem(menu, "Zen Grid（ウィンドウ配置・整列）", () => OpenGadgetRequested?.Invoke("grid"));
+        _miDev = AddGadgetMenuItem(menu, "Zen Dev（JSON/Base64/ハッシュ）", () => OpenGadgetRequested?.Invoke("dev"));
+        _miPass = AddGadgetMenuItem(menu, "Zen Pass（パスワード生成）", () => OpenGadgetRequested?.Invoke("pass"));
+        _miRuler = AddGadgetMenuItem(menu, "Zen Ruler（画面ピクセル定規）", () => OpenGadgetRequested?.Invoke("ruler"));
+        _miGuard = AddGadgetMenuItem(menu, "Zen Guard（キーボード掃除ロック）", () => OpenGadgetRequested?.Invoke("guard"));
+
         _gadgetMenuMap = new Dictionary<string, ToolStripMenuItem>(StringComparer.OrdinalIgnoreCase)
         {
             ["pulse"] = _miPulse,
             ["launch"] = _miLaunchMenu,
+            ["profiles"] = _miProfilesMenu,
             ["tidy"] = _miTidy,
             ["eject"] = _miEject,
             ["clean"] = _miClean,
@@ -213,6 +238,8 @@ public sealed class TrayIconService : IDisposable
             ["screen"] = _miScreenMenu,
             ["pin"] = _miPin,
             ["audio"] = _miAudioMenu,
+            ["dim"] = _miDim,
+            ["grid"] = _miGrid,
             ["note"] = _miNote,
             ["snap"] = _miSnap,
             ["rename"] = _miRename,
@@ -220,7 +247,11 @@ public sealed class TrayIconService : IDisposable
             ["ocr"] = _miOcr,
             ["timer"] = _miTimerMenu,
             ["net"] = _miNet,
-            ["qr"] = _miQr
+            ["qr"] = _miQr,
+            ["dev"] = _miDev,
+            ["pass"] = _miPass,
+            ["ruler"] = _miRuler,
+            ["guard"] = _miGuard
         };
 
         _sepWidget = new ToolStripSeparator();
@@ -351,6 +382,24 @@ public sealed class TrayIconService : IDisposable
         var miOpen = new ToolStripMenuItem("Zen Launch 画面を開く（追加・並び替え）");
         miOpen.Click += (_, _) => OpenGadgetRequested?.Invoke("launch");
         _miLaunchMenu.DropDownItems.Add(miOpen);
+    }
+
+    public void UpdateProfiles(IReadOnlyList<ZenProfileItem> profiles)
+    {
+        _miProfilesMenu.DropDownItems.Clear();
+        foreach (var p in profiles.Take(12))
+        {
+            var captured = p;
+            var mi = new ToolStripMenuItem($"▶ {p.Name}");
+            mi.Click += (_, _) => ProfileRunRequested?.Invoke(captured.Id);
+            _miProfilesMenu.DropDownItems.Add(mi);
+        }
+        if (profiles.Count > 0)
+            _miProfilesMenu.DropDownItems.Add(new ToolStripSeparator());
+
+        var miOpen = new ToolStripMenuItem("Zen Profiles 画面を開く（編集・作成）");
+        miOpen.Click += (_, _) => OpenGadgetRequested?.Invoke("profiles");
+        _miProfilesMenu.DropDownItems.Add(miOpen);
     }
 
     public void UpdateAwakeState(bool active, string summary)

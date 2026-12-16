@@ -23,20 +23,22 @@ public sealed class ZenSettings
 {
     public static readonly string[] DefaultGadgetKeys =
     {
-        "pulse", "launch", "tidy", "eject", "clean", "awake", "clip", "screen",
-        "pin", "audio", "note", "snap", "rename",
-        "color", "ocr", "timer", "net", "qr"
+        "pulse", "launch", "profiles", "tidy", "eject", "clean", "awake", "clip", "screen",
+        "pin", "audio", "dim", "grid", "note", "snap", "rename",
+        "color", "ocr", "timer", "net", "qr", "dev", "pass", "ruler", "guard"
     };
 
     // Suite & Launch options
     public GadgetPresentationMode PresentationMode { get; set; } = GadgetPresentationMode.UnifiedHub;
     public bool AutoStart { get; set; } = false;
     public bool ShowSidebarSubtitles { get; set; } = true;
+    public List<string> PinnedGadgets { get; set; } = new() { "pulse", "launch", "audio", "profiles" };
     public List<string> GadgetOrder { get; set; } = new(DefaultGadgetKeys);
     public Dictionary<string, bool> EnabledGadgets { get; set; } = new(StringComparer.OrdinalIgnoreCase)
     {
         ["pulse"] = true,
         ["launch"] = true,
+        ["profiles"] = true,
         ["tidy"] = true,
         ["eject"] = true,
         ["clean"] = true,
@@ -45,6 +47,8 @@ public sealed class ZenSettings
         ["screen"] = true,
         ["pin"] = true,
         ["audio"] = true,
+        ["dim"] = true,
+        ["grid"] = true,
         ["note"] = true,
         ["snap"] = true,
         ["rename"] = true,
@@ -52,8 +56,23 @@ public sealed class ZenSettings
         ["ocr"] = true,
         ["timer"] = true,
         ["net"] = true,
-        ["qr"] = true
+        ["qr"] = true,
+        ["dev"] = true,
+        ["pass"] = true,
+        ["ruler"] = true,
+        ["guard"] = true
     };
+
+    public bool IsGadgetPinned(string key)
+        => PinnedGadgets.Any(p => p.Equals(key, StringComparison.OrdinalIgnoreCase));
+
+    public void SetGadgetPinned(string key, bool pinned)
+    {
+        string norm = key.Trim().ToLowerInvariant();
+        PinnedGadgets.RemoveAll(p => p.Equals(norm, StringComparison.OrdinalIgnoreCase));
+        if (pinned && DefaultGadgetKeys.Contains(norm))
+            PinnedGadgets.Add(norm);
+    }
 
     public List<string> GetNormalizedGadgetOrder()
     {

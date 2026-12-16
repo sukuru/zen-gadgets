@@ -10,14 +10,21 @@ using ZenGadgets.Gadgets.Awake;
 using ZenGadgets.Gadgets.Clean;
 using ZenGadgets.Gadgets.Clip;
 using ZenGadgets.Gadgets.ColorPicker;
+using ZenGadgets.Gadgets.Dev;
+using ZenGadgets.Gadgets.Dim;
 using ZenGadgets.Gadgets.Eject;
+using ZenGadgets.Gadgets.Grid;
+using ZenGadgets.Gadgets.Guard;
 using ZenGadgets.Gadgets.Launch;
 using ZenGadgets.Gadgets.Net;
 using ZenGadgets.Gadgets.Note;
 using ZenGadgets.Gadgets.Ocr;
+using ZenGadgets.Gadgets.Pass;
 using ZenGadgets.Gadgets.Pin;
+using ZenGadgets.Gadgets.Profiles;
 using ZenGadgets.Gadgets.Qr;
 using ZenGadgets.Gadgets.Rename;
+using ZenGadgets.Gadgets.Ruler;
 using ZenGadgets.Gadgets.Screen;
 using ZenGadgets.Gadgets.Snap;
 using ZenGadgets.Gadgets.FocusTimer;
@@ -46,6 +53,9 @@ public partial class App : Application
     private ZenNoteService? _noteService;
     private ZenColorService? _colorService;
     private ZenTimerService? _timerService;
+    private ZenProfilesService? _profilesService;
+    private ZenDimService? _dimService;
+    private ZenGuardService? _guardService;
     private GlobalHotkeyService? _hotkeys;
     private WatchdogMonitor? _watchdog;
     private TrayIconService? _tray;
@@ -141,6 +151,13 @@ public partial class App : Application
             if (a is "--gadget=timer" or "--timer") return "timer";
             if (a is "--gadget=net" or "--net") return "net";
             if (a is "--gadget=qr" or "--qr") return "qr";
+            if (a is "--gadget=profiles" or "--profiles") return "profiles";
+            if (a is "--gadget=dim" or "--dim") return "dim";
+            if (a is "--gadget=grid" or "--grid") return "grid";
+            if (a is "--gadget=dev" or "--dev") return "dev";
+            if (a is "--gadget=pass" or "--pass") return "pass";
+            if (a is "--gadget=ruler" or "--ruler") return "ruler";
+            if (a is "--gadget=guard" or "--guard") return "guard";
         }
         return "default";
     }
@@ -315,6 +332,13 @@ public partial class App : Application
         {
             return _timerService?.StatusSummary ?? "待機中";
         }
+        if (cmd.StartsWith("profile-run:", StringComparison.OrdinalIgnoreCase))
+        {
+            string query = cmd["profile-run:".Length..].Trim();
+            var prof = EnsureProfilesService().Find(query);
+            if (prof == null) return $"Profile not found: {query}";
+            return ExecuteProfile(prof);
+        }
 
         switch (cmd)
         {
@@ -329,6 +353,7 @@ public partial class App : Application
                     OpenHub("Settings");
                 return "OK";
             case "launch":
+            case "profiles":
             case "tidy":
             case "eject":
             case "clean":
@@ -337,6 +362,8 @@ public partial class App : Application
             case "screen":
             case "pin":
             case "audio":
+            case "dim":
+            case "grid":
             case "note":
             case "snap":
             case "rename":
@@ -345,6 +372,10 @@ public partial class App : Application
             case "timer":
             case "net":
             case "qr":
+            case "dev":
+            case "pass":
+            case "ruler":
+            case "guard":
                 OpenGadget(cmd);
                 return "OK";
             case "blackout":
@@ -374,6 +405,18 @@ public partial class App : Application
     private ZenNoteService EnsureNoteService() => _noteService ??= new ZenNoteService();
 
     private ZenColorService EnsureColorService() => _colorService ??= new ZenColorService();
+
+    private ZenProfilesService EnsureProfilesService()
+    {
+        if (_profilesService != null) return _profilesService;
+        _profilesService = new ZenProfilesService();
+        _profilesService.ItemsChanged += () => Dispatcher.BeginInvoke(() => _tray?.UpdateProfiles(_profilesService.GetAll()));
+        return _profilesService;
+    }
+
+    private ZenDimService EnsureDimService() => _dimService ??= new ZenDimService();
+
+    private ZenGuardService EnsureGuardService() => _guardService ??= new ZenGuardService();
 
     private ZenTimerService EnsureTimerService()
     {
@@ -439,6 +482,16 @@ public partial class App : Application
         _tray.OpenGadgetRequested += key => Dispatcher.BeginInvoke(() => OpenGadget(key));
         _tray.LaunchMenuOpening += () => Dispatcher.BeginInvoke(() => _tray?.UpdateLaunchItems(EnsureLaunchService().Items));
         _tray.LaunchFavoriteRequested += item => Dispatcher.BeginInvoke(() => EnsureLaunchService().Launch(item));
+        _tray.ProfilesMenuOpening += () => Dispatcher.BeginInvoke(() => _tray?.UpdateProfiles(EnsureProfilesService().GetAll()));
+        _tray.ProfileRunRequested += id => Dispatcher.BeginInvoke(() =>
+        {
+            var p = EnsureProfilesService().Find(id);
+            if (p != null)
+            {
+                string res = ExecuteProfile(p);
+                _tray?.ShowNotification($"Zen Profiles: {p.Name}", res);
+            }
+        });
         _tray.AudioMenuOpening += () => Dispatcher.BeginInvoke(() => _tray?.UpdateAudioDevices(ZenAudioEngine.GetPlaybackDevices()));
         _tray.AudioDeviceSwitchRequested += devId => Dispatcher.BeginInvoke(() =>
         {
@@ -513,11 +566,15 @@ public partial class App : Application
         if (_settingsService == null || _awakeService == null || _clipService == null || _screenService == null) return;
         if (_hub == null)
         {
-            _hub = new ZenHubWindow(_settingsService, _awakeService, _clipService, _screenService, EnsureLaunchService, EnsureNoteService, EnsureColorService, EnsureTimerService);
+            _hub = new ZenHubWindow(
+                _settingsService, _awakeService, _clipService, _screenService,
+                EnsureLaunchService, EnsureNoteService, EnsureColorService, EnsureTimerService,
+                EnsureProfilesService, EnsureDimService, EnsureGuardService, ExecuteProfile);
             _hub.OpenPulseFlyoutRequested += () => EnsureDashboard().ShowAnchoredNearTray();
             _hub.PulseVisibilityChanged += _ => UpdateProcessCollectionState();
             _hub.OpenGadgetStandaloneRequested += key => OpenGadget(key, forceStandalone: true);
             _hub.GadgetEnabledChanged += SetGadgetEnabled;
+            _hub.GadgetPinnedChanged += SetGadgetPinned;
             _hub.GadgetOrderMoveRequested += MoveGadgetOrder;
             _hub.ToggleWidgetRequested += SetWidgetVisible;
             _hub.PresentationModeChanged += SetPresentationMode;
@@ -564,6 +621,7 @@ public partial class App : Application
             string tab = norm switch
             {
                 "launch" => "Launch",
+                "profiles" => "Profiles",
                 "tidy" => "Tidy",
                 "eject" => "Eject",
                 "clean" => "Clean",
@@ -572,6 +630,8 @@ public partial class App : Application
                 "screen" => "Screen",
                 "pin" => "Pin",
                 "audio" => "Audio",
+                "dim" => "Dim",
+                "grid" => "Grid",
                 "note" => "Note",
                 "snap" => "Snap",
                 "rename" => "Rename",
@@ -580,6 +640,10 @@ public partial class App : Application
                 "timer" => "Timer",
                 "net" => "Net",
                 "qr" => "Qr",
+                "dev" => "Dev",
+                "pass" => "Pass",
+                "ruler" => "Ruler",
+                "guard" => "Guard",
                 _ => "Home"
             };
             OpenHub(tab);
@@ -597,6 +661,7 @@ public partial class App : Application
         (string Title, object Content, double W, double H) spec = norm switch
         {
             "launch" => ("Zen Launch — アプリランチャー", new ZenLaunchView(EnsureLaunchService()), 860, 580),
+            "profiles" => ("Zen Profiles — シーン連動マクロ", new ZenProfilesView(EnsureProfilesService(), ExecuteProfile), 920, 600),
             "tidy" => ("Zen Tidy — ファイル整理", new FileTidyView(_settingsService), 960, 660),
             "eject" => ("Zen Eject — USB 安全な取り外し", new ZenEjectView(_settingsService), 820, 560),
             "clean" => ("Zen Clean — 安全ワンクリック掃除", new ZenCleanView(), 840, 560),
@@ -604,7 +669,9 @@ public partial class App : Application
             "clip" => ("Zen Clip — クリップボード履歴", new ZenClipView(_clipService, _settingsService), 860, 600),
             "screen" => ("Zen Screen — DP対策・画面オフ", new ZenScreenView(_screenService, _settingsService), 820, 620),
             "pin" => ("Zen Pin — ウィンドウ最前面固定 & 透過", new ZenPinView(), 820, 580),
-            "audio" => ("Zen Audio — 出力デバイス切替 & 音量", new ZenAudioView(), 760, 540),
+            "audio" => ("Zen Audio — 出力切替 & アプリ別音量", new ZenAudioView(), 840, 600),
+            "dim" => ("Zen Dim — モニター別輝度 & 夜間減光", new ZenDimView(EnsureDimService()), 820, 560),
+            "grid" => ("Zen Grid — ウィンドウ配置・整列", new ZenGridView(), 920, 600),
             "note" => ("Zen Note — クイックメモ帳", new ZenNoteView(EnsureNoteService()), 880, 600),
             "snap" => ("Zen Snap — 画像リサイズ & EXIF削除", new ZenSnapView(), 880, 600),
             "rename" => ("Zen Rename — 一括ファイルリネーム", new ZenRenameView(), 920, 620),
@@ -613,6 +680,10 @@ public partial class App : Application
             "timer" => ("Zen Timer — ポモドーロ & タイマー", new ZenTimerView(EnsureTimerService()), 760, 560),
             "net" => ("Zen Net — ポート監視・IP・Wake-on-LAN", new ZenNetView(), 900, 600),
             "qr" => ("Zen QR — オフライン QR コード生成", new ZenQrView(), 820, 540),
+            "dev" => ("Zen Dev — オフライン JSON/Base64/ハッシュ", new ZenDevView(), 920, 600),
+            "pass" => ("Zen Pass — 強固パスワード生成", new ZenPassView(_clipService), 780, 540),
+            "ruler" => ("Zen Ruler — 画面ピクセル定規", new ZenRulerView(), 780, 540),
+            "guard" => ("Zen Guard — キーボード掃除ロック", new ZenGuardView(EnsureGuardService()), 740, 480),
             _ => ("Zen Gadgets", new ZenLaunchView(EnsureLaunchService()), 860, 580)
         };
 
@@ -749,6 +820,14 @@ public partial class App : Application
             Win32Native.TrimMemory();
         }
 
+        SyncAllUi();
+    }
+
+    private void SetGadgetPinned(string key, bool pinned)
+    {
+        if (_settingsService == null) return;
+        _settingsService.Current.SetGadgetPinned(key, pinned);
+        _settingsService.Save();
         SyncAllUi();
     }
 
@@ -916,6 +995,7 @@ public partial class App : Application
         {
             ("pulse", "Zen Pulse", "PCモニター・温度・プロセス"),
             ("launch", "Zen Launch", "お気に入りアプリランチャー"),
+            ("profiles", "Zen Profiles", "シーン別一括連動マクロ"),
             ("tidy", "Zen Tidy", "ファイル整理・重複掃除"),
             ("eject", "Zen Eject", "USB 安全取り外し"),
             ("clean", "Zen Clean", "キャッシュ安全掃除"),
@@ -923,7 +1003,9 @@ public partial class App : Application
             ("clip", "Zen Clip", "クリップボード履歴"),
             ("screen", "Zen Screen", "DP対策・画面オフ"),
             ("pin", "Zen Pin", "ウィンドウ最前面固定・透過"),
-            ("audio", "Zen Audio", "オーディオ出力切替・音量"),
+            ("audio", "Zen Audio", "出力切替・アプリ別音量"),
+            ("dim", "Zen Dim", "モニター別輝度・夜間減光"),
+            ("grid", "Zen Grid", "ウィンドウ配置・整列"),
             ("note", "Zen Note", "軽量自動保存メモ帳"),
             ("snap", "Zen Snap", "画像リサイズ・EXIF削除"),
             ("rename", "Zen Rename", "一括ファイルリネーム"),
@@ -931,7 +1013,11 @@ public partial class App : Application
             ("ocr", "Zen OCR", "画面テキスト文字起こし"),
             ("timer", "Zen Timer", "ポモドーロ・タイマー"),
             ("net", "Zen Net", "ポート監視・IP・Wake-on-LAN"),
-            ("qr", "Zen QR", "オフライン QR コード生成")
+            ("qr", "Zen QR", "オフライン QR コード生成"),
+            ("dev", "Zen Dev", "JSON/Base64/ハッシュ変換"),
+            ("pass", "Zen Pass", "強固パスワード生成"),
+            ("ruler", "Zen Ruler", "画面ピクセル定規"),
+            ("guard", "Zen Guard", "キーボード掃除ロック")
         };
         foreach (var g in gadgetLabels)
         {
@@ -946,6 +1032,26 @@ public partial class App : Application
                 BadgeBg = bgGad,
                 BadgeFg = fgGad,
                 Execute = () => OpenGadget(k)
+            });
+        }
+
+        // 2b. Scene Profiles (Zen Profiles)
+        foreach (var prof in EnsureProfilesService().GetAll())
+        {
+            var captured = prof;
+            items.Add(new PaletteCommandItem
+            {
+                Category = "PROFILE",
+                Title = $"▶ {prof.Name}",
+                Subtitle = string.IsNullOrWhiteSpace(prof.Description) ? "シーン連動マクロを実行" : prof.Description,
+                Keywords = $"profile scene macro {prof.Name} {prof.Description} プロファイル シーン",
+                BadgeBg = bgAct,
+                BadgeFg = fgAct,
+                Execute = () =>
+                {
+                    string res = ExecuteProfile(captured);
+                    _tray?.ShowNotification($"Zen Profiles: {captured.Name}", res);
+                }
             });
         }
 
@@ -1006,6 +1112,62 @@ public partial class App : Application
         return items;
     }
 
+    private string ExecuteProfile(ZenProfileItem p)
+    {
+        var log = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(p.AudioDeviceQuery))
+        {
+            var devs = ZenAudioEngine.GetPlaybackDevices();
+            var match = devs.FirstOrDefault(d => d.Name.Contains(p.AudioDeviceQuery, StringComparison.OrdinalIgnoreCase));
+            if (match != null && ZenAudioEngine.SetDefaultPlaybackDevice(match.Id))
+            {
+                _tray?.UpdateAudioDevices(ZenAudioEngine.GetPlaybackDevices());
+                log.Add($"出力→{match.Name}");
+            }
+        }
+
+        if (p.MasterMuteAction == "mute") { ZenAudioEngine.SetMasterMute(true); log.Add("ミュートON"); }
+        else if (p.MasterMuteAction == "unmute") { ZenAudioEngine.SetMasterMute(false); log.Add("ミュート解除"); }
+
+        if (p.AppVolumes.Count > 0)
+        {
+            var sessions = ZenAudioEngine.GetAppSessions();
+            foreach (var rule in p.AppVolumes)
+            {
+                var app = ZenAudioEngine.FindAppSession(sessions, rule.AppQuery);
+                if (app != null && ZenAudioEngine.SetAppVolume(app, rule.VolumePercent))
+                    log.Add($"{app.ProcessName}:{rule.VolumePercent}%");
+            }
+        }
+
+        if (p.AwakeAction == "on") { _awakeService?.Enable(null); log.Add("Awake ON"); }
+        else if (p.AwakeAction == "off") { _awakeService?.Disable(); log.Add("Awake OFF"); }
+        else if (int.TryParse(p.AwakeAction, out int aMin) && aMin > 0) { _awakeService?.Enable(TimeSpan.FromMinutes(aMin)); log.Add($"Awake {aMin}m"); }
+
+        if (p.ScreenAction == "blackout") { _screenService?.BlackoutAll(); log.Add("画面オフ"); }
+        else if (p.ScreenAction == "wake") { _screenService?.WakeAll(); log.Add("画面復帰"); }
+
+        if (p.DimBrightnessPercent.HasValue)
+        {
+            int n = ZenDimEngine.SetAllMonitorsBrightnessPercent(p.DimBrightnessPercent.Value);
+            if (n > 0) log.Add($"輝度{p.DimBrightnessPercent.Value}%");
+        }
+
+        if (p.TimerAction == "pomodoro") { EnsureTimerService().StartPomodoro(25, 5); log.Add("ポモドーロ開始"); }
+        else if (p.TimerAction == "stop") { _timerService?.Reset(); log.Add("タイマー停止"); }
+        else if (int.TryParse(p.TimerAction, out int tMin) && tMin > 0) { EnsureTimerService().StartCountdown(TimeSpan.FromMinutes(tMin), p.Name); log.Add($"タイマー{tMin}m"); }
+
+        if (!string.IsNullOrWhiteSpace(p.LaunchItemQuery))
+        {
+            var lsvc = EnsureLaunchService();
+            var li = lsvc.Items.FirstOrDefault(x => x.Name.Contains(p.LaunchItemQuery, StringComparison.OrdinalIgnoreCase));
+            if (li != null) { lsvc.Launch(li); log.Add($"起動:{li.Name}"); }
+        }
+
+        return log.Count > 0 ? string.Join(" / ", log) : "実行完了";
+    }
+
     private void ReloadAllServices()
     {
         if (_settingsService == null) return;
@@ -1014,6 +1176,7 @@ public partial class App : Application
         _clipService?.Reload();
         _noteService?.Reload();
         _colorService?.Reload();
+        _profilesService?.Reload();
         ApplyGlobalHotkeys(s);
         SyncAllUi();
     }
@@ -1023,6 +1186,8 @@ public partial class App : Application
         try { _ipcCts?.Cancel(); } catch { }
         _ipcCts?.Dispose(); _ipcCts = null;
         _hotkeys?.Dispose(); _hotkeys = null;
+        _guardService?.Dispose(); _guardService = null;
+        _dimService?.Dispose(); _dimService = null;
         _timerService?.Dispose(); _timerService = null;
         _telemetry?.Dispose(); _telemetry = null;
         _awakeService?.Dispose(); _awakeService = null;

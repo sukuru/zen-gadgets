@@ -9,14 +9,21 @@ using ZenGadgets.Gadgets.Awake;
 using ZenGadgets.Gadgets.Clean;
 using ZenGadgets.Gadgets.Clip;
 using ZenGadgets.Gadgets.ColorPicker;
+using ZenGadgets.Gadgets.Dev;
+using ZenGadgets.Gadgets.Dim;
 using ZenGadgets.Gadgets.Eject;
+using ZenGadgets.Gadgets.Grid;
+using ZenGadgets.Gadgets.Guard;
 using ZenGadgets.Gadgets.Launch;
 using ZenGadgets.Gadgets.Net;
 using ZenGadgets.Gadgets.Note;
 using ZenGadgets.Gadgets.Ocr;
+using ZenGadgets.Gadgets.Pass;
 using ZenGadgets.Gadgets.Pin;
+using ZenGadgets.Gadgets.Profiles;
 using ZenGadgets.Gadgets.Qr;
 using ZenGadgets.Gadgets.Rename;
+using ZenGadgets.Gadgets.Ruler;
 using ZenGadgets.Gadgets.Screen;
 using ZenGadgets.Gadgets.Snap;
 using ZenGadgets.Gadgets.FocusTimer;
@@ -39,6 +46,10 @@ public partial class ZenHubWindow : Window
     private readonly Func<ZenNoteService> _getNoteService;
     private readonly Func<ZenColorService> _getColorService;
     private readonly Func<ZenTimerService> _getTimerService;
+    private readonly Func<ZenProfilesService> _getProfilesService;
+    private readonly Func<ZenDimService> _getDimService;
+    private readonly Func<ZenGuardService> _getGuardService;
+    private readonly Func<ZenProfileItem, string> _executeProfile;
     private readonly Dictionary<string, ContentControl> _gadgetPages;
     private readonly List<string> _recentGadgetTabs = new(3);
     private string _latestReleaseUrl = GitHubUpdateChecker.ReleasesWebUrl;
@@ -56,6 +67,7 @@ public partial class ZenHubWindow : Window
     public event Action<bool>? PulseVisibilityChanged;
     public event Action<string>? OpenGadgetStandaloneRequested;
     public event Action<string, bool>? GadgetEnabledChanged;
+    public event Action<string, bool>? GadgetPinnedChanged;
     public event Action<string, int>? GadgetOrderMoveRequested;
     public event Action<bool>? ToggleWidgetRequested;
     public event Action<GadgetPresentationMode>? PresentationModeChanged;
@@ -132,7 +144,14 @@ public partial class ZenHubWindow : Window
         ["ocr"] = ("Zen OCR", "文字認識", Color.FromRgb(52, 211, 153), "画面範囲選択＆ Windows 標準オフライン OCR（日本語/英語対応）"),
         ["timer"] = ("Zen Timer", "時間管理", Color.FromRgb(251, 191, 36), "ポモドーロ 25分/5分・プリセットタイマー・ストップウォッチ"),
         ["net"] = ("Zen Net", "ネットワーク", Color.FromRgb(96, 165, 250), "使用中ポート特定＆終了・IP 情報・Wake-on-LAN 遠隔起動"),
-        ["qr"] = ("Zen QR", "ユーティリティ", Color.FromRgb(167, 139, 250), "URL・テキスト・Wi-Fi 接続情報の完全オフライン QR コード生成")
+        ["qr"] = ("Zen QR", "ユーティリティ", Color.FromRgb(167, 139, 250), "URL・テキスト・Wi-Fi 接続情報の完全オフライン QR コード生成"),
+        ["profiles"] = ("Zen Profiles", "マクロ連動", Color.FromRgb(52, 211, 153), "ゲーム・集中・離席などシーンごとに複数ガジェットを一括切替"),
+        ["dim"] = ("Zen Dim", "画面・照明", Color.FromRgb(251, 191, 36), "モニター別の DDC/CI 輝度スライダー＆深夜用減光オーバーレイ"),
+        ["grid"] = ("Zen Grid", "ウィンドウ", Color.FromRgb(56, 189, 248), "左右・上下・4隅へのワンクリック整列＆マルチモニター配置プリセット"),
+        ["dev"] = ("Zen Dev", "開発ツール", Color.FromRgb(167, 139, 250), "JSON 整形・Base64・URL・Unix秒・ファイル SHA-256 ハッシュ計算"),
+        ["pass"] = ("Zen Pass", "セキュリティ", Color.FromRgb(52, 211, 153), "暗号学的乱数で強固パスワード/UUID生成（履歴に残さずコピー）"),
+        ["ruler"] = ("Zen Ruler", "計測", Color.FromRgb(96, 165, 250), "画面上の任意範囲をドラッグして幅・高さ(px)・アスペクト比を計測"),
+        ["guard"] = ("Zen Guard", "入力ロック", Color.FromRgb(251, 113, 133), "キーボード掃除・猫対策の一時入力ロック（Ctrl+Alt+U / 自動解除）")
     };
 
     public ZenHubWindow(
@@ -143,7 +162,11 @@ public partial class ZenHubWindow : Window
         Func<ZenLaunchService> getLaunchService,
         Func<ZenNoteService> getNoteService,
         Func<ZenColorService> getColorService,
-        Func<ZenTimerService> getTimerService)
+        Func<ZenTimerService> getTimerService,
+        Func<ZenProfilesService> getProfilesService,
+        Func<ZenDimService> getDimService,
+        Func<ZenGuardService> getGuardService,
+        Func<ZenProfileItem, string> executeProfile)
     {
         InitializeComponent();
         _settingsService = settingsService;
@@ -154,10 +177,15 @@ public partial class ZenHubWindow : Window
         _getNoteService = getNoteService;
         _getColorService = getColorService;
         _getTimerService = getTimerService;
+        _getProfilesService = getProfilesService;
+        _getDimService = getDimService;
+        _getGuardService = getGuardService;
+        _executeProfile = executeProfile;
 
         _gadgetPages = new Dictionary<string, ContentControl>(StringComparer.OrdinalIgnoreCase)
         {
             ["Launch"] = PageLaunch,
+            ["Profiles"] = PageProfiles,
             ["Tidy"] = PageTidy,
             ["Eject"] = PageEject,
             ["Clean"] = PageClean,
@@ -166,6 +194,8 @@ public partial class ZenHubWindow : Window
             ["Screen"] = PageScreen,
             ["Pin"] = PagePin,
             ["Audio"] = PageAudio,
+            ["Dim"] = PageDim,
+            ["Grid"] = PageGrid,
             ["Note"] = PageNote,
             ["Snap"] = PageSnap,
             ["Rename"] = PageRename,
@@ -173,13 +203,18 @@ public partial class ZenHubWindow : Window
             ["Ocr"] = PageOcr,
             ["Timer"] = PageTimer,
             ["Net"] = PageNet,
-            ["Qr"] = PageQr
+            ["Qr"] = PageQr,
+            ["Dev"] = PageDev,
+            ["Pass"] = PagePass,
+            ["Ruler"] = PageRuler,
+            ["Guard"] = PageGuard
         };
 
         _navButtons = new Dictionary<string, System.Windows.Controls.Button>
         {
             ["pulse"] = NavPulse,
             ["launch"] = NavLaunch,
+            ["profiles"] = NavProfiles,
             ["tidy"] = NavTidy,
             ["eject"] = NavEject,
             ["clean"] = NavClean,
@@ -188,6 +223,8 @@ public partial class ZenHubWindow : Window
             ["screen"] = NavScreen,
             ["pin"] = NavPin,
             ["audio"] = NavAudio,
+            ["dim"] = NavDim,
+            ["grid"] = NavGrid,
             ["note"] = NavNote,
             ["snap"] = NavSnap,
             ["rename"] = NavRename,
@@ -195,13 +232,18 @@ public partial class ZenHubWindow : Window
             ["ocr"] = NavOcr,
             ["timer"] = NavTimer,
             ["net"] = NavNet,
-            ["qr"] = NavQr
+            ["qr"] = NavQr,
+            ["dev"] = NavDev,
+            ["pass"] = NavPass,
+            ["ruler"] = NavRuler,
+            ["guard"] = NavGuard
         };
 
         _homeCards = new Dictionary<string, Border>
         {
             ["pulse"] = CardHomePulse,
             ["launch"] = CardHomeLaunch,
+            ["profiles"] = CardHomeProfiles,
             ["tidy"] = CardHomeTidy,
             ["eject"] = CardHomeEject,
             ["clean"] = CardHomeClean,
@@ -210,6 +252,8 @@ public partial class ZenHubWindow : Window
             ["screen"] = CardHomeScreen,
             ["pin"] = CardHomePin,
             ["audio"] = CardHomeAudio,
+            ["dim"] = CardHomeDim,
+            ["grid"] = CardHomeGrid,
             ["note"] = CardHomeNote,
             ["snap"] = CardHomeSnap,
             ["rename"] = CardHomeRename,
@@ -217,14 +261,18 @@ public partial class ZenHubWindow : Window
             ["ocr"] = CardHomeOcr,
             ["timer"] = CardHomeTimer,
             ["net"] = CardHomeNet,
-            ["qr"] = CardHomeQr
+            ["qr"] = CardHomeQr,
+            ["dev"] = CardHomeDev,
+            ["pass"] = CardHomePass,
+            ["ruler"] = CardHomeRuler,
+            ["guard"] = CardHomeGuard
         };
 
         _sidebarSubtitles = new[]
         {
-            SubNavPulse, SubNavLaunch, SubNavTidy, SubNavEject, SubNavClean, SubNavAwake,
-            SubNavClip, SubNavScreen, SubNavPin, SubNavAudio, SubNavNote, SubNavSnap, SubNavRename,
-            SubNavColor, SubNavOcr, SubNavTimer, SubNavNet, SubNavQr
+            SubNavPulse, SubNavLaunch, SubNavProfiles, SubNavTidy, SubNavEject, SubNavClean, SubNavAwake,
+            SubNavClip, SubNavScreen, SubNavPin, SubNavAudio, SubNavDim, SubNavGrid, SubNavNote, SubNavSnap, SubNavRename,
+            SubNavColor, SubNavOcr, SubNavTimer, SubNavNet, SubNavQr, SubNavDev, SubNavPass, SubNavRuler, SubNavGuard
         };
 
         _awakeService.StateChanged += OnAwakeChanged;
@@ -275,11 +323,20 @@ public partial class ZenHubWindow : Window
         PageTimer.Visibility = tab == "Timer" ? Visibility.Visible : Visibility.Collapsed;
         PageNet.Visibility = tab == "Net" ? Visibility.Visible : Visibility.Collapsed;
         PageQr.Visibility = tab == "Qr" ? Visibility.Visible : Visibility.Collapsed;
+        PageProfiles.Visibility = tab == "Profiles" ? Visibility.Visible : Visibility.Collapsed;
+        PageDim.Visibility = tab == "Dim" ? Visibility.Visible : Visibility.Collapsed;
+        PageGrid.Visibility = tab == "Grid" ? Visibility.Visible : Visibility.Collapsed;
+        PageDev.Visibility = tab == "Dev" ? Visibility.Visible : Visibility.Collapsed;
+        PagePass.Visibility = tab == "Pass" ? Visibility.Visible : Visibility.Collapsed;
+        PageRuler.Visibility = tab == "Ruler" ? Visibility.Visible : Visibility.Collapsed;
+        PageGuard.Visibility = tab == "Guard" ? Visibility.Visible : Visibility.Collapsed;
         PageSettings.Visibility = tab == "Settings" ? Visibility.Visible : Visibility.Collapsed;
 
         // Lazy-instantiate each gadget ONLY when opened, and keep at most 2 recent gadget pages mounted (LRU-2)
         if (tab == "Launch" && PageLaunch.Content == null)
             PageLaunch.Content = new ZenLaunchView(_getLaunchService());
+        else if (tab == "Profiles" && PageProfiles.Content == null)
+            PageProfiles.Content = new ZenProfilesView(_getProfilesService(), _executeProfile);
         else if (tab == "Tidy" && PageTidy.Content == null)
             PageTidy.Content = new FileTidyView(_settingsService);
         else if (tab == "Eject" && PageEject.Content == null)
@@ -296,6 +353,10 @@ public partial class ZenHubWindow : Window
             PagePin.Content = new ZenPinView();
         else if (tab == "Audio" && PageAudio.Content == null)
             PageAudio.Content = new ZenAudioView();
+        else if (tab == "Dim" && PageDim.Content == null)
+            PageDim.Content = new ZenDimView(_getDimService());
+        else if (tab == "Grid" && PageGrid.Content == null)
+            PageGrid.Content = new ZenGridView();
         else if (tab == "Note" && PageNote.Content == null)
             PageNote.Content = new ZenNoteView(_getNoteService());
         else if (tab == "Snap" && PageSnap.Content == null)
@@ -312,6 +373,14 @@ public partial class ZenHubWindow : Window
             PageNet.Content = new ZenNetView();
         else if (tab == "Qr" && PageQr.Content == null)
             PageQr.Content = new ZenQrView();
+        else if (tab == "Dev" && PageDev.Content == null)
+            PageDev.Content = new ZenDevView();
+        else if (tab == "Pass" && PagePass.Content == null)
+            PagePass.Content = new ZenPassView(_clipService);
+        else if (tab == "Ruler" && PageRuler.Content == null)
+            PageRuler.Content = new ZenRulerView();
+        else if (tab == "Guard" && PageGuard.Content == null)
+            PageGuard.Content = new ZenGuardView(_getGuardService());
 
         if (_gadgetPages.ContainsKey(tab))
         {
@@ -345,6 +414,13 @@ public partial class ZenHubWindow : Window
         SetNav(NavTimer, tab == "Timer");
         SetNav(NavNet, tab == "Net");
         SetNav(NavQr, tab == "Qr");
+        SetNav(NavProfiles, tab == "Profiles");
+        SetNav(NavDim, tab == "Dim");
+        SetNav(NavGrid, tab == "Grid");
+        SetNav(NavDev, tab == "Dev");
+        SetNav(NavPass, tab == "Pass");
+        SetNav(NavRuler, tab == "Ruler");
+        SetNav(NavGuard, tab == "Guard");
         SetNav(NavSettings, tab == "Settings");
 
         PulseVisibilityChanged?.Invoke(tab == "Pulse");
@@ -368,10 +444,12 @@ public partial class ZenHubWindow : Window
     {
         var order = s.GetNormalizedGadgetOrder();
 
-        // 1. Reorder Sidebar gadget buttons & Home cards to match user custom GadgetOrder
+        // 1. Reorder Sidebar gadget buttons (Favorites ★ section + regular list) & Home cards
+        SidebarFavoritesPanel.Children.Clear();
         SidebarGadgetsPanel.Children.Clear();
         HomeCardsGrid.Children.Clear();
         bool anyEnabled = false;
+        int favCount = 0;
 
         foreach (string key in order)
         {
@@ -381,7 +459,15 @@ public partial class ZenHubWindow : Window
             if (_navButtons.TryGetValue(key, out var navBtn))
             {
                 navBtn.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-                SidebarGadgetsPanel.Children.Add(navBtn);
+                if (enabled && s.IsGadgetPinned(key))
+                {
+                    SidebarFavoritesPanel.Children.Add(navBtn);
+                    favCount++;
+                }
+                else
+                {
+                    SidebarGadgetsPanel.Children.Add(navBtn);
+                }
             }
 
             if (_homeCards.TryGetValue(key, out var card))
@@ -390,6 +476,7 @@ public partial class ZenHubWindow : Window
                 HomeCardsGrid.Children.Add(card);
             }
         }
+        SidebarFavoritesSection.Visibility = favCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         bool pulseOn = s.IsGadgetEnabled("pulse");
         SideLiveStatusBox.Visibility = pulseOn ? Visibility.Visible : Visibility.Collapsed;
@@ -416,6 +503,13 @@ public partial class ZenHubWindow : Window
         if (!s.IsGadgetEnabled("timer")) PageTimer.Content = null;
         if (!s.IsGadgetEnabled("net")) PageNet.Content = null;
         if (!s.IsGadgetEnabled("qr")) PageQr.Content = null;
+        if (!s.IsGadgetEnabled("profiles")) PageProfiles.Content = null;
+        if (!s.IsGadgetEnabled("dim")) PageDim.Content = null;
+        if (!s.IsGadgetEnabled("grid")) PageGrid.Content = null;
+        if (!s.IsGadgetEnabled("dev")) PageDev.Content = null;
+        if (!s.IsGadgetEnabled("pass")) PagePass.Content = null;
+        if (!s.IsGadgetEnabled("ruler")) PageRuler.Content = null;
+        if (!s.IsGadgetEnabled("guard")) PageGuard.Content = null;
 
         // 2. Rebuild Settings Gadget Manager rows in custom order with Up/Down + Toggle
         RebuildGadgetManagerRows(s, order);
@@ -523,6 +617,25 @@ public partial class ZenHubWindow : Window
             var right = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
 
             string capturedKey = key;
+            bool isPinned = s.IsGadgetPinned(key);
+            var btnPinFav = new System.Windows.Controls.Button
+            {
+                Style = iconBtnStyle,
+                Width = 24,
+                Height = 24,
+                Margin = new Thickness(0, 0, 4, 0),
+                ToolTip = isPinned ? "お気に入りピン解除" : "サイドバー最上部に ★ ピン留め",
+                Content = new TextBlock
+                {
+                    Text = isPinned ? "★" : "☆",
+                    FontSize = 13,
+                    Foreground = isPinned ? BrushAmber : NavInactiveFg,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            };
+            btnPinFav.Click += (_, _) => GadgetPinnedChanged?.Invoke(capturedKey, !isPinned);
+
             var btnUp = new System.Windows.Controls.Button
             {
                 Style = iconBtnStyle,
@@ -557,6 +670,7 @@ public partial class ZenHubWindow : Window
             };
             toggle.Click += (_, _) => GadgetEnabledChanged?.Invoke(capturedKey, toggle.IsChecked == true);
 
+            right.Children.Add(btnPinFav);
             right.Children.Add(btnUp);
             right.Children.Add(btnDown);
             right.Children.Add(toggle);
@@ -837,7 +951,7 @@ public partial class ZenHubWindow : Window
         TxtUpdateStatus.Foreground = NavInactiveFg;
         TxtUpdateStatus.Text = "GitHub Releases を確認中…";
 
-        var res = await GitHubUpdateChecker.CheckLatestAsync("3.1.0");
+        var res = await GitHubUpdateChecker.CheckLatestAsync("4.0.0");
         _latestReleaseUrl = res.ReleaseUrl;
         TxtUpdateStatus.Text = res.Message;
         TxtUpdateStatus.Foreground = res.HasUpdate ? BrushAmber : (res.Success ? BrushGreen : BrushRed);

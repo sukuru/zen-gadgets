@@ -9,10 +9,10 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>ZenGadgets</AssemblyName>
     <RootNamespace>ZenGadgets</RootNamespace>
-    <Version>3.1.0</Version>
+    <Version>4.0.0</Version>
     <Product>Zen Gadgets</Product>
     <Authors>Zen</Authors>
-    <Description>Zen Gadgets — Lightweight Windows 18-gadget utility suite, Command Palette, Global Hotkeys &amp; AI-ready CLI</Description>
+    <Description>Zen Gadgets — Lightweight Windows 24-gadget utility suite, Scene Profiles, Command Palette, Global Hotkeys &amp; AI-ready CLI</Description>
     <ApplicationIcon>Assets\ZenGadgets.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TieredCompilation>true</TieredCompilation>

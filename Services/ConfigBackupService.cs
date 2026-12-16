@@ -25,7 +25,9 @@ public static class ConfigBackupService
         "zennote.json",
         "zenclip.json",
         "zencolor.json",
-        "zennet_wol.json"
+        "zennet_wol.json",
+        "zenprofiles.json",
+        "zengrid.json"
     };
 
     public static (bool Ok, int FileCount, string Message) ExportToFile(string dataDir, string destPath)
