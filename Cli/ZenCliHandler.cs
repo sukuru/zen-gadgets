@@ -4,11 +4,16 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using ZenGadgets.FileTidy;
+using ZenGadgets.Gadgets.Audio;
 using ZenGadgets.Gadgets.Clean;
 using ZenGadgets.Gadgets.Clip;
 using ZenGadgets.Gadgets.Eject;
 using ZenGadgets.Gadgets.Launch;
+using ZenGadgets.Gadgets.Note;
+using ZenGadgets.Gadgets.Pin;
+using ZenGadgets.Gadgets.Rename;
 using ZenGadgets.Gadgets.Screen;
+using ZenGadgets.Gadgets.Snap;
 using ZenGadgets.Models;
 using ZenGadgets.Native;
 using ZenGadgets.Services;
@@ -26,7 +31,8 @@ public static class ZenCliHandler
     private static readonly HashSet<string> CliCommands = new(StringComparer.OrdinalIgnoreCase)
     {
         "help", "--help", "-h", "version", "--version",
-        "status", "launch", "tidy", "eject", "clean", "awake", "clip", "screen", "gadgets"
+        "status", "launch", "tidy", "eject", "clean", "awake", "clip", "screen",
+        "pin", "audio", "note", "snap", "rename", "update", "gadgets"
     };
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -63,7 +69,7 @@ public static class ZenCliHandler
             return cmd switch
             {
                 "help" or "--help" or "-h" => HandleHelp(json),
-                "version" or "--version" => PrintOk(json, new { version = "1.5.1", product = "Zen Gadgets" }, "Zen Gadgets 1.5.1"),
+                "version" or "--version" => PrintOk(json, new { version = "2.0.0", product = "Zen Gadgets" }, "Zen Gadgets 2.0.0"),
                 "status" => HandleStatus(json),
                 "launch" => HandleLaunch(rest, json),
                 "eject" => HandleEject(rest, json),
@@ -72,6 +78,12 @@ public static class ZenCliHandler
                 "clip" => HandleClip(rest, json),
                 "awake" => HandleAwake(rest, json),
                 "screen" => HandleScreen(rest, json),
+                "pin" => HandlePin(rest, json),
+                "audio" => HandleAudio(rest, json),
+                "note" => HandleNote(rest, json),
+                "snap" => HandleSnap(rest, json),
+                "rename" => HandleRename(rest, json),
+                "update" => HandleUpdate(rest, json),
                 "gadgets" => HandleGadgets(rest, json),
                 _ => PrintError(json, $"Unknown command: {cmd}")
             };
@@ -571,6 +583,272 @@ public static class ZenCliHandler
         return PrintOk(json, new { command = sub, residentReply = reply }, reply);
     }
 
+    // ==================== pin ====================
+    private static int HandlePin(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "list";
+        string[] rest = args.Skip(1).ToArray();
+
+        if (sub == "list")
+        {
+            var wins = ZenPinEngine.ListWindows();
+            var data = wins.Select((w, i) => new
+            {
+                index = i,
+                hwnd = w.Handle.ToInt64(),
+                pid = w.Pid,
+                process = w.ProcessName,
+                title = w.Title,
+                topMost = w.IsTopMost,
+                opacityPercent = w.OpacityPercent
+            }).ToList();
+            return PrintOk(json, new { count = data.Count, windows = data },
+                string.Join(Environment.NewLine, data.Select(w => $"[{w.index}] {(w.topMost ? "[TOP] " : "")}{w.title} ({w.process}, {w.opacityPercent}%)")));
+        }
+
+        if (sub == "set")
+        {
+            string? query = GetPositional(rest, 0);
+            if (string.IsNullOrWhiteSpace(query))
+                return PrintError(json, "Usage: pin set <title-or-process-or-index> [--topmost true|false] [--opacity 35..100]");
+
+            var wins = ZenPinEngine.ListWindows();
+            PinWindowItem? target = int.TryParse(query, out int idx) && idx >= 0 && idx < wins.Count
+                ? wins[idx]
+                : wins.FirstOrDefault(w => w.Title.Contains(query, StringComparison.OrdinalIgnoreCase) || w.ProcessName.Equals(query, StringComparison.OrdinalIgnoreCase));
+            if (target == null) return PrintError(json, $"Window not found: {query}");
+
+            string? topArg = GetOption(rest, "--topmost");
+            string? opArg = GetOption(rest, "--opacity");
+            bool topMost = target.IsTopMost;
+            int opacity = target.OpacityPercent;
+
+            if (!string.IsNullOrWhiteSpace(topArg) && bool.TryParse(topArg, out bool parsedTop))
+            {
+                ZenPinEngine.SetTopMost(target.Handle, parsedTop);
+                topMost = parsedTop;
+            }
+            if (!string.IsNullOrWhiteSpace(opArg) && int.TryParse(opArg, out int parsedOp))
+            {
+                ZenPinEngine.SetOpacity(target.Handle, parsedOp);
+                opacity = Math.Clamp(parsedOp, 30, 100);
+            }
+            if (string.IsNullOrWhiteSpace(topArg) && string.IsNullOrWhiteSpace(opArg))
+            {
+                topMost = !target.IsTopMost;
+                ZenPinEngine.SetTopMost(target.Handle, topMost);
+            }
+
+            return PrintOk(json, new { target.Title, target.ProcessName, topMost, opacityPercent = opacity },
+                $"Updated '{target.Title}': topMost={topMost}, opacity={opacity}%");
+        }
+
+        if (sub == "reset")
+        {
+            int count = ZenPinEngine.ResetAllModified();
+            return PrintOk(json, new { resetCount = count }, $"Reset {count} windows.");
+        }
+
+        return PrintError(json, $"Unknown pin subcommand: {sub}");
+    }
+
+    // ==================== audio ====================
+    private static int HandleAudio(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "list";
+        string[] rest = args.Skip(1).ToArray();
+
+        if (sub == "list")
+        {
+            var devices = ZenAudioEngine.GetPlaybackDevices();
+            var (vol, muted) = ZenAudioEngine.GetMasterVolume();
+            return PrintOk(json, new { volumePercent = vol, muted, count = devices.Count, devices },
+                $"Volume: {vol}% {(muted ? "[MUTED]" : "")}\n" +
+                string.Join(Environment.NewLine, devices.Select((d, i) => $"[{i}] {(d.IsDefault ? "* " : "  ")}{d.Name} (id={d.Id})")));
+        }
+
+        if (sub == "set")
+        {
+            string? query = GetPositional(rest, 0);
+            if (string.IsNullOrWhiteSpace(query)) return PrintError(json, "Usage: audio set <name-or-id-or-index>");
+            var devices = ZenAudioEngine.GetPlaybackDevices();
+            AudioDeviceInfo? dev = int.TryParse(query, out int idx) && idx >= 0 && idx < devices.Count
+                ? devices[idx]
+                : devices.FirstOrDefault(d => d.Id.Equals(query, StringComparison.OrdinalIgnoreCase))
+                  ?? devices.FirstOrDefault(d => d.Name.Contains(query, StringComparison.OrdinalIgnoreCase));
+            if (dev == null) return PrintError(json, $"Audio device not found: {query}");
+
+            bool ok = ZenAudioEngine.SetDefaultPlaybackDevice(dev.Id);
+            return ok
+                ? PrintOk(json, new { switchedTo = dev.Name, id = dev.Id }, $"Switched default output to: {dev.Name}")
+                : PrintError(json, $"Failed to switch default output to: {dev.Name}");
+        }
+
+        if (sub == "volume")
+        {
+            string? valStr = GetPositional(rest, 0);
+            if (string.IsNullOrWhiteSpace(valStr) || !int.TryParse(valStr, out int pct))
+            {
+                var (cur, muted) = ZenAudioEngine.GetMasterVolume();
+                return PrintOk(json, new { volumePercent = cur, muted }, $"Volume: {cur}% {(muted ? "[MUTED]" : "")}");
+            }
+            bool ok = ZenAudioEngine.SetMasterVolume(pct);
+            var (after, m2) = ZenAudioEngine.GetMasterVolume();
+            return ok
+                ? PrintOk(json, new { volumePercent = after, muted = m2 }, $"Volume set to {after}%")
+                : PrintError(json, "Failed to set master volume.");
+        }
+
+        if (sub == "mute")
+        {
+            string arg = (GetPositional(rest, 0) ?? "toggle").ToLowerInvariant();
+            var (_, curMute) = ZenAudioEngine.GetMasterVolume();
+            bool target = arg switch
+            {
+                "on" or "true" or "1" => true,
+                "off" or "false" or "0" => false,
+                _ => !curMute
+            };
+            bool ok = ZenAudioEngine.SetMasterMute(target);
+            return ok
+                ? PrintOk(json, new { muted = target }, $"Mute: {(target ? "ON" : "OFF")}")
+                : PrintError(json, "Failed to change mute state.");
+        }
+
+        return PrintError(json, $"Unknown audio subcommand: {sub}");
+    }
+
+    // ==================== note ====================
+    private static int HandleNote(string[] args, bool json)
+    {
+        var svc = new ZenNoteService();
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "list";
+        string[] rest = args.Skip(1).ToArray();
+
+        if (sub == "list")
+        {
+            var list = svc.GetAll(GetOption(rest, "--query"));
+            return PrintOk(json, new { count = list.Count, notes = list },
+                string.Join(Environment.NewLine, list.Select(n => $"[{n.Id}] {(n.Pinned ? "[PIN] " : "")}{n.Title} ({n.UpdatedAt:yyyy-MM-dd HH:mm})")));
+        }
+
+        if (sub == "get")
+        {
+            string? q = GetPositional(rest, 0);
+            if (string.IsNullOrWhiteSpace(q)) return PrintError(json, "Usage: note get <id-or-title>");
+            var n = svc.Get(q);
+            return n == null
+                ? PrintError(json, $"Note not found: {q}")
+                : PrintOk(json, n, $"# {n.Title}\n{n.Content}");
+        }
+
+        if (sub == "add")
+        {
+            string? title = GetPositional(rest, 0);
+            if (string.IsNullOrWhiteSpace(title)) return PrintError(json, "Usage: note add <title> [--content TEXT] [--pin]");
+            string content = GetOption(rest, "--content") ?? "";
+            bool pin = HasFlag(rest, "--pin");
+            var created = svc.Create(title, content, pin);
+            NotifyResident("reload-note");
+            return PrintOk(json, new { created }, $"Created note [{created.Id}] {created.Title}");
+        }
+
+        if (sub == "delete")
+        {
+            string? q = GetPositional(rest, 0);
+            if (string.IsNullOrWhiteSpace(q)) return PrintError(json, "Usage: note delete <id-or-title>");
+            bool ok = svc.Delete(q);
+            if (ok) NotifyResident("reload-note");
+            return ok ? PrintOk(json, new { deleted = q }, $"Deleted note: {q}") : PrintError(json, $"Note not found: {q}");
+        }
+
+        return PrintError(json, $"Unknown note subcommand: {sub}");
+    }
+
+    // ==================== snap ====================
+    private static int HandleSnap(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "convert";
+        string[] rest = args.Skip(1).ToArray();
+        if (sub != "convert") return PrintError(json, "Usage: snap convert <file-or-dir> [--format jpg|png|bmp] [--quality 85] [--max-edge 1920] [--out DIR] [--keep-exif]");
+
+        string? target = GetPositional(rest, 0);
+        if (string.IsNullOrWhiteSpace(target)) return PrintError(json, "Input image file or directory required.");
+
+        var opts = new SnapOptions
+        {
+            Format = GetOption(rest, "--format") ?? "jpg",
+            JpegQuality = int.TryParse(GetOption(rest, "--quality"), out int q) ? q : 85,
+            MaxEdge = int.TryParse(GetOption(rest, "--max-edge"), out int m) ? m : 1920,
+            OutputDirectory = GetOption(rest, "--out"),
+            StripMetadata = !HasFlag(rest, "--keep-exif")
+        };
+
+        var batch = ZenSnapEngine.ConvertBatch(new[] { target }, opts);
+        return batch.SucceededCount > 0 || batch.TotalCount == 0
+            ? PrintOk(json, batch, $"Converted {batch.SucceededCount}/{batch.TotalCount} images (saved {ZenSnapEngine.FormatBytes(batch.SavedBytes)})")
+            : PrintError(json, "All image conversions failed.", batch);
+    }
+
+    // ==================== rename ====================
+    private static int HandleRename(string[] args, bool json)
+    {
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "preview";
+        string[] rest = args.Skip(1).ToArray();
+
+        if (sub == "undo")
+        {
+            var undoRes = ZenRenameEngine.UndoLast();
+            return PrintOk(json, undoRes, undoRes.Message);
+        }
+
+        if (sub is not ("preview" or "run"))
+            return PrintError(json, "Usage: rename <preview|run|undo> <dir> [--find F] [--replace R] [--regex] [--prefix P] [--suffix S] [--number] [--start 1] [--digits 3] [--date] [--ext E] [--lower-ext]");
+
+        string? dir = GetPositional(rest, 0);
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+            return PrintError(json, "Valid target directory required.");
+
+        var rule = new RenameRule
+        {
+            FindText = GetOption(rest, "--find") ?? "",
+            ReplaceText = GetOption(rest, "--replace") ?? "",
+            UseRegex = HasFlag(rest, "--regex"),
+            Prefix = GetOption(rest, "--prefix") ?? "",
+            Suffix = GetOption(rest, "--suffix") ?? "",
+            AddNumbering = HasFlag(rest, "--number"),
+            NumberStart = int.TryParse(GetOption(rest, "--start"), out int s) ? s : 1,
+            NumberDigits = int.TryParse(GetOption(rest, "--digits"), out int d) ? d : 3,
+            AddDatePrefix = HasFlag(rest, "--date"),
+            NewExtension = GetOption(rest, "--ext") ?? "",
+            LowercaseExtension = HasFlag(rest, "--lower-ext")
+        };
+
+        var files = Directory.EnumerateFiles(dir).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+        var preview = ZenRenameEngine.BuildPreview(files, rule);
+
+        if (sub == "preview")
+        {
+            return PrintOk(json, new { total = preview.Count, willChange = preview.Count(r => r.WillChange), collisions = preview.Count(r => r.HasCollision), items = preview },
+                string.Join(Environment.NewLine, preview.Select(r => $"{r.OriginalName} -> {r.NewName} [{r.Status}]")));
+        }
+
+        if (preview.Any(r => r.HasCollision))
+            return PrintError(json, "Rename aborted due to name collisions or invalid characters.", preview.Where(r => r.HasCollision));
+
+        var exec = ZenRenameEngine.Execute(preview);
+        return PrintOk(json, exec, exec.Message);
+    }
+
+    // ==================== update ====================
+    private static int HandleUpdate(string[] args, bool json)
+    {
+        var res = GitHubUpdateChecker.CheckLatestAsync("2.0.0").GetAwaiter().GetResult();
+        return res.Success
+            ? PrintOk(json, res, res.Message)
+            : PrintError(json, res.Message, res);
+    }
+
     // ==================== gadgets (ON/OFF & Order) ====================
     private static int HandleGadgets(string[] args, bool json)
     {
@@ -603,7 +881,7 @@ public static class ZenCliHandler
         {
             string? csv = GetPositional(rest, 0);
             if (string.IsNullOrWhiteSpace(csv))
-                return PrintError(json, "Usage: gadgets order pulse,launch,tidy,eject,clean,awake,clip,screen");
+                return PrintError(json, "Usage: gadgets order pulse,launch,tidy,eject,clean,awake,clip,screen,pin,audio,note,snap,rename");
             s.GadgetOrder = csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
             s.GadgetOrder = s.GetNormalizedGadgetOrder();
             svc.Save();
@@ -619,7 +897,7 @@ public static class ZenCliHandler
     {
         var commands = new[]
         {
-            "status [--json]                                  : Live PC telemetry (CPU/RAM/GPU/Disk/Net)",
+            "status [--json]                                  : Live PC telemetry (CPU/RAM/GPU/Temp/Drives/Monitors/Session/Power/TopProcs)",
             "launch list|run|add|remove|move ... [--json]     : Manage and launch favorite apps/URLs",
             "eject list|run <drive> [--json]                  : List or safely eject USB drives",
             "clean scan|run [--all|--categories ...] [--json] : Scan or clean safe temp/cache files",
@@ -627,10 +905,16 @@ public static class ZenCliHandler
             "clip list|add|copy ... [--json]                  : Query or add clipboard snippets",
             "awake on|off|status [--minutes N] [--json]       : Control sleep prevention (via resident)",
             "screen monitors|blackout|wake|save-layout|restore-layout [--monitor X] [--json]",
+            "pin list|set|reset ... [--json]                  : Window Always-On-Top & opacity control",
+            "audio list|set|volume|mute ... [--json]          : Switch audio output device & control master volume",
+            "note list|get|add|delete ... [--json]            : Manage quick notes",
+            "snap convert <path> [--format|--quality|--max-edge|--out|--keep-exif] [--json]",
+            "rename preview|run|undo <dir> [--find|--replace|--regex|--prefix|--suffix|--number|--date|--ext] [--json]",
+            "update check [--json]                            : Manually check GitHub Releases for updates",
             "gadgets list|enable|disable|order ... [--json]   : Manage gadget ON/OFF and display order"
         };
-        return PrintOk(json, new { product = "Zen Gadgets", version = "1.5.0", commands },
-            "Zen Gadgets v1.5.0 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
+        return PrintOk(json, new { product = "Zen Gadgets", version = "2.0.0", commands },
+            "Zen Gadgets v2.0.0 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
     }
 
     // ==================== IPC & Helpers ====================
@@ -660,7 +944,9 @@ public static class ZenCliHandler
             string a = args[i];
             if (a.StartsWith("--"))
             {
-                if (a is "--name" or "--category" or "--args" or "--icon" or "--mode" or "--categories" or "--limit" or "--title" or "--minutes" or "--monitor")
+                if (a is "--name" or "--category" or "--args" or "--icon" or "--mode" or "--categories" or "--limit" or "--title" or "--minutes" or "--monitor"
+                    or "--topmost" or "--opacity" or "--query" or "--content" or "--format" or "--quality" or "--max-edge" or "--out"
+                    or "--find" or "--replace" or "--prefix" or "--suffix" or "--start" or "--digits" or "--ext")
                     i++; // skip option value
                 continue;
             }

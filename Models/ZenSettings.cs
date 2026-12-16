@@ -22,7 +22,7 @@ public enum GadgetPresentationMode
 public sealed class ZenSettings
 {
     public static readonly string[] DefaultGadgetKeys =
-        { "pulse", "launch", "tidy", "eject", "clean", "awake", "clip", "screen" };
+        { "pulse", "launch", "tidy", "eject", "clean", "awake", "clip", "screen", "pin", "audio", "note", "snap", "rename" };
 
     // Suite & Launch options
     public GadgetPresentationMode PresentationMode { get; set; } = GadgetPresentationMode.UnifiedHub;
@@ -37,7 +37,12 @@ public sealed class ZenSettings
         ["clean"] = true,
         ["awake"] = true,
         ["clip"] = true,
-        ["screen"] = true
+        ["screen"] = true,
+        ["pin"] = true,
+        ["audio"] = true,
+        ["note"] = true,
+        ["snap"] = true,
+        ["rename"] = true
     };
 
     public List<string> GetNormalizedGadgetOrder()
@@ -103,4 +108,10 @@ public sealed class ZenSettings
     public bool ScreenDimBacklightDdc { get; set; } = true;
     public bool ScreenRequireDoubleClick { get; set; } = true;
     public bool ScreenAutoRestoreLayout { get; set; } = true;
+
+    // Watchdog Alert options (zero extra polling; piggybacks on Zen Pulse)
+    public bool WatchdogEnabled { get; set; } = true;
+    public int AlertGpuTempC { get; set; } = 85;
+    public int AlertCpuTempC { get; set; } = 88;
+    public int AlertDiskFreePercent { get; set; } = 10;
 }

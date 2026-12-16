@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Windows.Forms;
+using ZenGadgets.Gadgets.Audio;
 using ZenGadgets.Gadgets.Launch;
 using ZenGadgets.Models;
 using ZenGadgets.Native;
@@ -24,6 +25,11 @@ public sealed class TrayIconService : IDisposable
     private ToolStripMenuItem _miClip = null!;
     private ToolStripMenuItem _miScreenMenu = null!;
     private ToolStripMenuItem _miAwakeMenu = null!;
+    private ToolStripMenuItem _miPin = null!;
+    private ToolStripMenuItem _miAudioMenu = null!;
+    private ToolStripMenuItem _miNote = null!;
+    private ToolStripMenuItem _miSnap = null!;
+    private ToolStripMenuItem _miRename = null!;
     private ToolStripSeparator _sepAfterHub = null!;
     private ToolStripSeparator _sepWidget = null!;
     private Dictionary<string, ToolStripMenuItem> _gadgetMenuMap = new();
@@ -47,6 +53,8 @@ public sealed class TrayIconService : IDisposable
     public event Action? TogglePulseFlyoutRequested;
     public event Action<string>? OpenGadgetRequested;
     public event Action<LaunchItem>? LaunchFavoriteRequested;
+    public event Action<string>? AudioDeviceSwitchRequested;
+    public event Action? AudioMenuOpening;
     public event Action? BlackoutAllRequested;
     public event Action? SaveLayoutRequested;
     public event Action? RestoreLayoutRequested;
@@ -150,6 +158,19 @@ public sealed class TrayIconService : IDisposable
         _miAwakeMenu.DropDownItems.Add(miAwakeOpen);
         menu.Items.Add(_miAwakeMenu);
 
+        _miPin = AddGadgetMenuItem(menu, "Zen Pin（ウィンドウ最前面・透過）", () => OpenGadgetRequested?.Invoke("pin"));
+
+        _miAudioMenu = new ToolStripMenuItem("Zen Audio（出力デバイス切替）");
+        _miAudioMenu.DropDownOpening += (_, _) => AudioMenuOpening?.Invoke();
+        var miAudioOpen = new ToolStripMenuItem("Zen Audio 画面を開く");
+        miAudioOpen.Click += (_, _) => OpenGadgetRequested?.Invoke("audio");
+        _miAudioMenu.DropDownItems.Add(miAudioOpen);
+        menu.Items.Add(_miAudioMenu);
+
+        _miNote = AddGadgetMenuItem(menu, "Zen Note（クイックメモ帳）", () => OpenGadgetRequested?.Invoke("note"));
+        _miSnap = AddGadgetMenuItem(menu, "Zen Snap（画像リサイズ・EXIF削除）", () => OpenGadgetRequested?.Invoke("snap"));
+        _miRename = AddGadgetMenuItem(menu, "Zen Rename（一括リネーム）", () => OpenGadgetRequested?.Invoke("rename"));
+
         _gadgetMenuMap = new Dictionary<string, ToolStripMenuItem>(StringComparer.OrdinalIgnoreCase)
         {
             ["pulse"] = _miPulse,
@@ -159,7 +180,12 @@ public sealed class TrayIconService : IDisposable
             ["clean"] = _miClean,
             ["awake"] = _miAwakeMenu,
             ["clip"] = _miClip,
-            ["screen"] = _miScreenMenu
+            ["screen"] = _miScreenMenu,
+            ["pin"] = _miPin,
+            ["audio"] = _miAudioMenu,
+            ["note"] = _miNote,
+            ["snap"] = _miSnap,
+            ["rename"] = _miRename
         };
 
         _sepWidget = new ToolStripSeparator();
@@ -283,6 +309,36 @@ public sealed class TrayIconService : IDisposable
     {
         _miAwakeMenu.Checked = active;
         _miAwakeMenu.Text = $"Zen Awake（{summary}）";
+    }
+
+    public void UpdateAudioDevices(IReadOnlyList<AudioDeviceInfo> devices)
+    {
+        _miAudioMenu.DropDownItems.Clear();
+        foreach (var dev in devices.Take(12))
+        {
+            var captured = dev;
+            var mi = new ToolStripMenuItem(dev.Name) { Checked = dev.IsDefault };
+            mi.Click += (_, _) => AudioDeviceSwitchRequested?.Invoke(captured.Id);
+            _miAudioMenu.DropDownItems.Add(mi);
+        }
+        if (devices.Count > 0)
+            _miAudioMenu.DropDownItems.Add(new ToolStripSeparator());
+
+        var miOpen = new ToolStripMenuItem("Zen Audio 画面を開く（音量・ミュート）");
+        miOpen.Click += (_, _) => OpenGadgetRequested?.Invoke("audio");
+        _miAudioMenu.DropDownItems.Add(miOpen);
+    }
+
+    public void ShowNotification(string title, string body, bool isWarning = false)
+    {
+        try
+        {
+            _notifyIcon.BalloonTipTitle = title;
+            _notifyIcon.BalloonTipText = body;
+            _notifyIcon.BalloonTipIcon = isWarning ? ToolTipIcon.Warning : ToolTipIcon.Info;
+            _notifyIcon.ShowBalloonTip(5000);
+        }
+        catch { }
     }
 
     public void SyncMenuState(ZenSettings s)

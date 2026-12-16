@@ -4,12 +4,17 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using ZenGadgets.FileTidy;
+using ZenGadgets.Gadgets.Audio;
 using ZenGadgets.Gadgets.Awake;
 using ZenGadgets.Gadgets.Clean;
 using ZenGadgets.Gadgets.Clip;
 using ZenGadgets.Gadgets.Eject;
 using ZenGadgets.Gadgets.Launch;
+using ZenGadgets.Gadgets.Note;
+using ZenGadgets.Gadgets.Pin;
+using ZenGadgets.Gadgets.Rename;
 using ZenGadgets.Gadgets.Screen;
+using ZenGadgets.Gadgets.Snap;
 using ZenGadgets.Models;
 using ZenGadgets.Services;
 using Brush = System.Windows.Media.Brush;
@@ -24,6 +29,8 @@ public partial class ZenHubWindow : Window
     private readonly ZenClipService _clipService;
     private readonly ZenScreenService _screenService;
     private readonly ZenLaunchService _launchService;
+    private readonly ZenNoteService _noteService;
+    private string _latestReleaseUrl = GitHubUpdateChecker.ReleasesWebUrl;
     private bool _suppressSlider;
     private bool _hubProcSortByMemory;
     private SystemSnapshot? _lastSnapshot;
@@ -94,7 +101,12 @@ public partial class ZenHubWindow : Window
         ["clean"] = ("Zen Clean", "オンデマンド", Color.FromRgb(148, 163, 184), "%TEMP%・ゴミ箱・クラッシュダンプ・キャッシュの安全掃除"),
         ["awake"] = ("Zen Awake", "待機負荷ゼロ", Color.FromRgb(52, 211, 153), "スリープ・画面消灯防止タイマー（OFF 時は電源設定を即復元）"),
         ["clip"] = ("Zen Clip", "イベント常駐", Color.FromRgb(251, 113, 133), "クリップボード履歴の自動記録（待機 CPU 0%）＆定型文ピン留め"),
-        ["screen"] = ("Zen Screen", "DP 対策", Color.FromRgb(56, 189, 248), "DP Hot-Plug 対策の疑似画面オフ（DDC/CI 輝度0%＋配置復元）")
+        ["screen"] = ("Zen Screen", "DP 対策", Color.FromRgb(56, 189, 248), "DP Hot-Plug 対策の疑似画面オフ（DDC/CI 輝度0%＋配置復元）"),
+        ["pin"] = ("Zen Pin", "オンデマンド", Color.FromRgb(56, 189, 248), "任意のウィンドウを最前面固定＆透過度調整"),
+        ["audio"] = ("Zen Audio", "オーディオ", Color.FromRgb(52, 211, 153), "再生デバイスを1クリック切替＆マスター音量・ミュート操作"),
+        ["note"] = ("Zen Note", "メモ帳", Color.FromRgb(251, 191, 36), "複数タブの軽量自動保存メモ帳（検索・ピン留め・書き出し対応）"),
+        ["snap"] = ("Zen Snap", "画像処理", Color.FromRgb(167, 139, 250), "画像の一括リサイズ・圧縮・EXIF/GPS位置情報の完全削除"),
+        ["rename"] = ("Zen Rename", "一括処理", Color.FromRgb(251, 113, 133), "置換・正規表現・連番・日付付与による安全な一括リネーム＆Undo")
     };
 
     public ZenHubWindow(
@@ -102,7 +114,8 @@ public partial class ZenHubWindow : Window
         ZenAwakeService awakeService,
         ZenClipService clipService,
         ZenScreenService screenService,
-        ZenLaunchService launchService)
+        ZenLaunchService launchService,
+        ZenNoteService noteService)
     {
         InitializeComponent();
         _settingsService = settingsService;
@@ -110,6 +123,7 @@ public partial class ZenHubWindow : Window
         _clipService = clipService;
         _screenService = screenService;
         _launchService = launchService;
+        _noteService = noteService;
 
         _navButtons = new Dictionary<string, System.Windows.Controls.Button>
         {
@@ -120,7 +134,12 @@ public partial class ZenHubWindow : Window
             ["clean"] = NavClean,
             ["awake"] = NavAwake,
             ["clip"] = NavClip,
-            ["screen"] = NavScreen
+            ["screen"] = NavScreen,
+            ["pin"] = NavPin,
+            ["audio"] = NavAudio,
+            ["note"] = NavNote,
+            ["snap"] = NavSnap,
+            ["rename"] = NavRename
         };
 
         _homeCards = new Dictionary<string, Border>
@@ -132,7 +151,12 @@ public partial class ZenHubWindow : Window
             ["clean"] = CardHomeClean,
             ["awake"] = CardHomeAwake,
             ["clip"] = CardHomeClip,
-            ["screen"] = CardHomeScreen
+            ["screen"] = CardHomeScreen,
+            ["pin"] = CardHomePin,
+            ["audio"] = CardHomeAudio,
+            ["note"] = CardHomeNote,
+            ["snap"] = CardHomeSnap,
+            ["rename"] = CardHomeRename
         };
 
         _awakeService.StateChanged += OnAwakeChanged;
@@ -168,6 +192,11 @@ public partial class ZenHubWindow : Window
         PageAwake.Visibility = tab == "Awake" ? Visibility.Visible : Visibility.Collapsed;
         PageClip.Visibility = tab == "Clip" ? Visibility.Visible : Visibility.Collapsed;
         PageScreen.Visibility = tab == "Screen" ? Visibility.Visible : Visibility.Collapsed;
+        PagePin.Visibility = tab == "Pin" ? Visibility.Visible : Visibility.Collapsed;
+        PageAudio.Visibility = tab == "Audio" ? Visibility.Visible : Visibility.Collapsed;
+        PageNote.Visibility = tab == "Note" ? Visibility.Visible : Visibility.Collapsed;
+        PageSnap.Visibility = tab == "Snap" ? Visibility.Visible : Visibility.Collapsed;
+        PageRename.Visibility = tab == "Rename" ? Visibility.Visible : Visibility.Collapsed;
         PageSettings.Visibility = tab == "Settings" ? Visibility.Visible : Visibility.Collapsed;
 
         // Lazy-instantiate each gadget ONLY when first opened
@@ -185,6 +214,16 @@ public partial class ZenHubWindow : Window
             PageClip.Content = new ZenClipView(_clipService, _settingsService);
         else if (tab == "Screen" && PageScreen.Content == null)
             PageScreen.Content = new ZenScreenView(_screenService, _settingsService);
+        else if (tab == "Pin" && PagePin.Content == null)
+            PagePin.Content = new ZenPinView();
+        else if (tab == "Audio" && PageAudio.Content == null)
+            PageAudio.Content = new ZenAudioView();
+        else if (tab == "Note" && PageNote.Content == null)
+            PageNote.Content = new ZenNoteView(_noteService);
+        else if (tab == "Snap" && PageSnap.Content == null)
+            PageSnap.Content = new ZenSnapView();
+        else if (tab == "Rename" && PageRename.Content == null)
+            PageRename.Content = new ZenRenameView();
 
         SetNav(NavHome, tab == "Home");
         SetNav(NavPulse, tab == "Pulse");
@@ -195,6 +234,11 @@ public partial class ZenHubWindow : Window
         SetNav(NavAwake, tab == "Awake");
         SetNav(NavClip, tab == "Clip");
         SetNav(NavScreen, tab == "Screen");
+        SetNav(NavPin, tab == "Pin");
+        SetNav(NavAudio, tab == "Audio");
+        SetNav(NavNote, tab == "Note");
+        SetNav(NavSnap, tab == "Snap");
+        SetNav(NavRename, tab == "Rename");
         SetNav(NavSettings, tab == "Settings");
 
         PulseVisibilityChanged?.Invoke(tab == "Pulse");
@@ -256,6 +300,11 @@ public partial class ZenHubWindow : Window
         if (!s.IsGadgetEnabled("awake")) PageAwake.Content = null;
         if (!s.IsGadgetEnabled("clip")) PageClip.Content = null;
         if (!s.IsGadgetEnabled("screen")) PageScreen.Content = null;
+        if (!s.IsGadgetEnabled("pin")) PagePin.Content = null;
+        if (!s.IsGadgetEnabled("audio")) PageAudio.Content = null;
+        if (!s.IsGadgetEnabled("note")) PageNote.Content = null;
+        if (!s.IsGadgetEnabled("snap")) PageSnap.Content = null;
+        if (!s.IsGadgetEnabled("rename")) PageRename.Content = null;
 
         // 2. Rebuild Settings Gadget Manager rows in custom order with Up/Down + Toggle
         RebuildGadgetManagerRows(s, order);
@@ -283,6 +332,11 @@ public partial class ZenHubWindow : Window
         SldSetOpacity.Value = Math.Clamp(s.WidgetOpacity, 0.40, 1.0);
         _suppressSlider = false;
         ChkSetAutoStart.IsChecked = s.AutoStart;
+
+        ChkWatchdog.IsChecked = s.WatchdogEnabled;
+        TxtAlertGpu.Text = s.AlertGpuTempC.ToString();
+        TxtAlertCpu.Text = s.AlertCpuTempC.ToString();
+        TxtAlertDisk.Text = s.AlertDiskFreePercent.ToString();
     }
 
     private void RebuildGadgetManagerRows(ZenSettings s, List<string> order)
@@ -610,6 +664,45 @@ public partial class ZenHubWindow : Window
     }
 
     private void ChkSetAutoStart_Click(object sender, RoutedEventArgs e) => AutoStartChanged?.Invoke(ChkSetAutoStart.IsChecked == true);
+
+    private void Watchdog_SaveClick(object sender, RoutedEventArgs e)
+    {
+        var s = _settingsService.Current;
+        s.WatchdogEnabled = ChkWatchdog.IsChecked == true;
+        if (int.TryParse(TxtAlertGpu.Text, out int g)) s.AlertGpuTempC = Math.Clamp(g, 40, 115);
+        if (int.TryParse(TxtAlertCpu.Text, out int c)) s.AlertCpuTempC = Math.Clamp(c, 40, 115);
+        if (int.TryParse(TxtAlertDisk.Text, out int d)) s.AlertDiskFreePercent = Math.Clamp(d, 1, 50);
+        _settingsService.Save();
+        TxtAlertGpu.Text = s.AlertGpuTempC.ToString();
+        TxtAlertCpu.Text = s.AlertCpuTempC.ToString();
+        TxtAlertDisk.Text = s.AlertDiskFreePercent.ToString();
+        TxtWatchdogSaved.Text = s.WatchdogEnabled
+            ? $"保存しました（GPU≥{s.AlertGpuTempC}℃ / CPU≥{s.AlertCpuTempC}℃ / 空き≤{s.AlertDiskFreePercent}%）"
+            : "見張りアラートを OFF にして保存しました。";
+        TxtWatchdogSaved.Visibility = Visibility.Visible;
+    }
+
+    private async void BtnCheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        BtnCheckUpdate.IsEnabled = false;
+        UpdateStatusBar.Visibility = Visibility.Visible;
+        BtnOpenRelease.Visibility = Visibility.Collapsed;
+        TxtUpdateStatus.Foreground = NavInactiveFg;
+        TxtUpdateStatus.Text = "GitHub Releases を確認中…";
+
+        var res = await GitHubUpdateChecker.CheckLatestAsync("2.0.0");
+        _latestReleaseUrl = res.ReleaseUrl;
+        TxtUpdateStatus.Text = res.Message;
+        TxtUpdateStatus.Foreground = res.HasUpdate ? BrushAmber : (res.Success ? BrushGreen : BrushRed);
+        BtnOpenRelease.Visibility = res.Success ? Visibility.Visible : Visibility.Collapsed;
+        BtnCheckUpdate.IsEnabled = true;
+    }
+
+    private void BtnOpenRelease_Click(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo(_latestReleaseUrl) { UseShellExecute = true }); } catch { }
+    }
+
     private void BtnExit_Click(object sender, RoutedEventArgs e) => ExitRequested?.Invoke();
     private void BtnMinimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void BtnMaximize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;

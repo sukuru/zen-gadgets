@@ -1,0 +1,120 @@
+<UserControl x:Class="ZenGadgets.Gadgets.Snap.ZenSnapView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent"
+             AllowDrop="True" DragOver="Root_DragOver" Drop="Root_Drop">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="Zen Snap — 画像リサイズ &amp; EXIF/GPS 削除" Foreground="#F8FAFC" FontSize="17" FontWeight="Bold"/>
+                <TextBlock Text="画像をドラッグ＆ドロップして一括リサイズ・軽量化。SNS投稿前の位置情報(GPS)や撮影情報も完全に削除します。"
+                           Foreground="#94A3B8" FontSize="11.5" Margin="0,2,0,0"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button Style="{StaticResource PillToggleButtonStyle}" Content="画像を追加…" Margin="0,0,6,0" Click="BtnAddFiles_Click"/>
+                <Button Style="{StaticResource DangerButtonStyle}" Content="クリア" Click="BtnClear_Click"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- Conversion Settings Card -->
+        <Border Grid.Row="1" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}"
+                BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <WrapPanel Grid.Row="0" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,16,6">
+                        <TextBlock Text="出力形式:" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="CmbFormat" Style="{StaticResource ZenComboBoxStyle}" Width="116" SelectedIndex="0"
+                                  SelectionChanged="CmbFormat_SelectionChanged">
+                            <ComboBoxItem Content="JPG (軽量)" Tag="jpg"/>
+                            <ComboBoxItem Content="PNG (可逆)" Tag="png"/>
+                            <ComboBoxItem Content="BMP (無圧縮)" Tag="bmp"/>
+                        </ComboBox>
+                    </StackPanel>
+
+                    <StackPanel x:Name="PanelQuality" Orientation="Horizontal" Margin="0,0,16,6">
+                        <TextBlock Text="画質:" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <Slider x:Name="SldQuality" Width="95" Minimum="50" Maximum="95" Value="85" TickFrequency="5"
+                                IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="SldQuality_ValueChanged"/>
+                        <TextBlock x:Name="TxtQuality" Text="85%" Foreground="#38BDF8" FontSize="11.5" FontWeight="SemiBold"
+                                   Width="36" TextAlignment="Right" VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,16,6">
+                        <TextBlock Text="長辺の上限:" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="CmbMaxEdge" Style="{StaticResource ZenComboBoxStyle}" Width="148" SelectedIndex="2">
+                            <ComboBoxItem Content="リサイズなし" Tag="0"/>
+                            <ComboBoxItem Content="2560 px (WQHD)" Tag="2560"/>
+                            <ComboBoxItem Content="1920 px (Full HD)" Tag="1920"/>
+                            <ComboBoxItem Content="1280 px (HD)" Tag="1280"/>
+                            <ComboBoxItem Content="800 px (SNS軽量)" Tag="800"/>
+                        </ComboBox>
+                    </StackPanel>
+
+                    <CheckBox x:Name="ChkStripExif" Style="{StaticResource ZenCheckBoxStyle}"
+                              Content="EXIF / GPS 位置情報を完全削除" IsChecked="True" Margin="0,0,0,6"/>
+                </WrapPanel>
+
+                <!-- Output Folder Row -->
+                <Grid Grid.Row="1" Margin="0,4,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="保存先:" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox x:Name="TxtOutDir" Grid.Column="1" Style="{StaticResource ZenTextBoxStyle}" Height="28"
+                             ToolTip="空欄のときは元画像と同じフォルダ内に _ZenSnap フォルダを自動作成します"/>
+                    <Button Grid.Column="2" Style="{StaticResource PillToggleButtonStyle}" Content="選択…" Margin="6,0,6,0" Click="BtnPickOutDir_Click"/>
+                    <Button x:Name="BtnRun" Grid.Column="3" Style="{StaticResource PrimaryButtonStyle}" Content="一括変換を実行" Padding="14,5" Click="BtnRun_Click"/>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- File Queue + Drop Hint -->
+        <Grid Grid.Row="2">
+            <DataGrid x:Name="GridFiles" Style="{StaticResource ZenDataGridStyle}">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="ファイル名" Binding="{Binding FileName}" Width="2*" IsReadOnly="True"/>
+                    <DataGridTextColumn Header="元サイズ" Binding="{Binding OriginalInfo}" Width="1.2*" IsReadOnly="True"/>
+                    <DataGridTextColumn Header="変換後" Binding="{Binding OutputInfo}" Width="1.3*" IsReadOnly="True"/>
+                    <DataGridTextColumn Header="状態" Binding="{Binding StatusText}" Width="1*" IsReadOnly="True"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <Border x:Name="DropHint" Background="#990D1422" BorderBrush="#4438BDF8" BorderThickness="1.5"
+                    CornerRadius="10" Margin="18" IsHitTestVisible="False">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <TextBlock Text="ここに画像ファイルやフォルダをドラッグ＆ドロップ" Foreground="#CBD5E1"
+                               FontSize="13.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                    <TextBlock Text="JPG / PNG / BMP / WEBP / TIFF / GIF に対応（元ファイルは上書きしません）"
+                               Foreground="#64748B" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Status Bar -->
+        <Border Grid.Row="3" Background="#121B2B" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                CornerRadius="8" Padding="10,6" Margin="0,8,0,0">
+            <Grid>
+                <TextBlock x:Name="TxtStatus" Text="画像を追加するかドラッグ＆ドロップしてください。" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center"/>
+                <Button x:Name="BtnOpenOut" Style="{StaticResource PillToggleButtonStyle}" Content="出力先を開く"
+                        HorizontalAlignment="Right" Visibility="Collapsed" Click="BtnOpenOut_Click"/>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

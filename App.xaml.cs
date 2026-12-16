@@ -5,12 +5,17 @@ using System.Threading;
 using System.Windows;
 using ZenGadgets.Cli;
 using ZenGadgets.FileTidy;
+using ZenGadgets.Gadgets.Audio;
 using ZenGadgets.Gadgets.Awake;
 using ZenGadgets.Gadgets.Clean;
 using ZenGadgets.Gadgets.Clip;
 using ZenGadgets.Gadgets.Eject;
 using ZenGadgets.Gadgets.Launch;
+using ZenGadgets.Gadgets.Note;
+using ZenGadgets.Gadgets.Pin;
+using ZenGadgets.Gadgets.Rename;
 using ZenGadgets.Gadgets.Screen;
+using ZenGadgets.Gadgets.Snap;
 using ZenGadgets.Models;
 using ZenGadgets.Native;
 using ZenGadgets.Services;
@@ -32,6 +37,8 @@ public partial class App : Application
     private ZenClipService? _clipService;
     private ZenScreenService? _screenService;
     private ZenLaunchService? _launchService;
+    private ZenNoteService? _noteService;
+    private WatchdogMonitor? _watchdog;
     private TrayIconService? _tray;
     private MiniWidgetWindow? _widget;
 
@@ -73,11 +80,14 @@ public partial class App : Application
             settings.ClipMaxHistory);
         _screenService = new ZenScreenService(_settingsService);
         _launchService = new ZenLaunchService(_settingsService.DataDirectory);
+        _noteService = new ZenNoteService();
+        _watchdog = new WatchdogMonitor();
         _tray = new TrayIconService(settings);
         _widget = new MiniWidgetWindow(settings);
 
         WireCoreEvents(settings);
         _tray.UpdateLaunchItems(_launchService.Items);
+        _tray.UpdateAudioDevices(ZenAudioEngine.GetPlaybackDevices());
         StartIpcServer();
 
         _telemetry.SnapshotUpdated += OnSnapshotUpdated;
@@ -109,6 +119,11 @@ public partial class App : Application
             if (a is "--gadget=awake" or "--awake") return "awake";
             if (a is "--gadget=clip" or "--clip") return "clip";
             if (a is "--gadget=screen" or "--screen") return "screen";
+            if (a is "--gadget=pin" or "--pin") return "pin";
+            if (a is "--gadget=audio" or "--audio") return "audio";
+            if (a is "--gadget=note" or "--note") return "note";
+            if (a is "--gadget=snap" or "--snap") return "snap";
+            if (a is "--gadget=rename" or "--rename") return "rename";
         }
         return "default";
     }
@@ -249,6 +264,11 @@ public partial class App : Application
             _clipService?.Reload();
             return "Clip items reloaded";
         }
+        if (cmd == "reload-note")
+        {
+            _noteService?.Reload();
+            return "Notes reloaded";
+        }
 
         switch (cmd)
         {
@@ -266,6 +286,11 @@ public partial class App : Application
             case "awake":
             case "clip":
             case "screen":
+            case "pin":
+            case "audio":
+            case "note":
+            case "snap":
+            case "rename":
                 OpenGadget(cmd);
                 return "OK";
             case "blackout":
@@ -301,6 +326,16 @@ public partial class App : Application
         });
         _tray.OpenGadgetRequested += key => Dispatcher.BeginInvoke(() => OpenGadget(key));
         _tray.LaunchFavoriteRequested += item => Dispatcher.BeginInvoke(() => _launchService.Launch(item));
+        _tray.AudioMenuOpening += () => Dispatcher.BeginInvoke(() => _tray?.UpdateAudioDevices(ZenAudioEngine.GetPlaybackDevices()));
+        _tray.AudioDeviceSwitchRequested += devId => Dispatcher.BeginInvoke(() =>
+        {
+            if (ZenAudioEngine.SetDefaultPlaybackDevice(devId))
+                _tray?.UpdateAudioDevices(ZenAudioEngine.GetPlaybackDevices());
+        });
+        if (_watchdog != null)
+        {
+            _watchdog.AlertTriggered += (title, body, warn) => Dispatcher.BeginInvoke(() => _tray?.ShowNotification(title, body, warn));
+        }
         _tray.BlackoutAllRequested += () => Dispatcher.BeginInvoke(() => _screenService?.BlackoutAll());
         _tray.SaveLayoutRequested += () => Dispatcher.BeginInvoke(() => _screenService?.LayoutGuard.CaptureSnapshot());
         _tray.RestoreLayoutRequested += () => Dispatcher.BeginInvoke(() => _screenService?.LayoutGuard.RestoreSnapshot());
@@ -368,10 +403,10 @@ public partial class App : Application
 
     private void OpenHub(string initialTab)
     {
-        if (_settingsService == null || _awakeService == null || _clipService == null || _screenService == null || _launchService == null) return;
+        if (_settingsService == null || _awakeService == null || _clipService == null || _screenService == null || _launchService == null || _noteService == null) return;
         if (_hub == null)
         {
-            _hub = new ZenHubWindow(_settingsService, _awakeService, _clipService, _screenService, _launchService);
+            _hub = new ZenHubWindow(_settingsService, _awakeService, _clipService, _screenService, _launchService, _noteService);
             _hub.OpenPulseFlyoutRequested += () => EnsureDashboard().ShowAnchoredNearTray();
             _hub.PulseVisibilityChanged += _ => UpdateProcessCollectionState();
             _hub.OpenGadgetStandaloneRequested += key => OpenGadget(key, forceStandalone: true);
@@ -403,7 +438,7 @@ public partial class App : Application
 
     private void OpenGadget(string key, bool? forceStandalone = null)
     {
-        if (_settingsService == null || _awakeService == null || _clipService == null || _screenService == null || _launchService == null) return;
+        if (_settingsService == null || _awakeService == null || _clipService == null || _screenService == null || _launchService == null || _noteService == null) return;
         string norm = key.ToLowerInvariant();
         if (!_settingsService.Current.IsGadgetEnabled(norm))
         {
@@ -424,6 +459,11 @@ public partial class App : Application
                 "awake" => "Awake",
                 "clip" => "Clip",
                 "screen" => "Screen",
+                "pin" => "Pin",
+                "audio" => "Audio",
+                "note" => "Note",
+                "snap" => "Snap",
+                "rename" => "Rename",
                 _ => "Home"
             };
             OpenHub(tab);
@@ -447,6 +487,11 @@ public partial class App : Application
             "awake" => ("Zen Awake — スリープ防止", new ZenAwakeView(_awakeService, _settingsService), 720, 480),
             "clip" => ("Zen Clip — クリップボード履歴", new ZenClipView(_clipService, _settingsService), 860, 600),
             "screen" => ("Zen Screen — DP対策・画面オフ", new ZenScreenView(_screenService, _settingsService), 820, 620),
+            "pin" => ("Zen Pin — ウィンドウ最前面固定 & 透過", new ZenPinView(), 820, 580),
+            "audio" => ("Zen Audio — 出力デバイス切替 & 音量", new ZenAudioView(), 760, 540),
+            "note" => ("Zen Note — クイックメモ帳", new ZenNoteView(_noteService), 880, 600),
+            "snap" => ("Zen Snap — 画像リサイズ & EXIF削除", new ZenSnapView(), 880, 600),
+            "rename" => ("Zen Rename — 一括ファイルリネーム", new ZenRenameView(), 920, 620),
             _ => ("Zen Gadgets", new ZenLaunchView(_launchService), 860, 580)
         };
 
@@ -468,6 +513,7 @@ public partial class App : Application
         {
             if (_settingsService == null) return;
             var s = _settingsService.Current;
+            _watchdog?.Evaluate(snap, s);
             _tray?.Update(snap, s.TrayIconMode);
             if (_widget is { IsVisible: true }) _widget.UpdateSnapshot(snap);
             if (_dashboard is { IsVisible: true }) _dashboard.UpdateSnapshot(snap);

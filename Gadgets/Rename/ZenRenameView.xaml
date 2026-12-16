@@ -1,0 +1,129 @@
+<UserControl x:Class="ZenGadgets.Gadgets.Rename.ZenRenameView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent"
+             AllowDrop="True" DragOver="Root_DragOver" Drop="Root_Drop">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="Zen Rename — 一括ファイルリネーム" Foreground="#F8FAFC" FontSize="17" FontWeight="Bold"/>
+                <TextBlock Text="置換・正規表現・連番・日付付与をリアルタイムプレビューしながら安全に一括リネーム。Undo でいつでも戻せます。"
+                           Foreground="#94A3B8" FontSize="11.5" Margin="0,2,0,0"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button Style="{StaticResource PillToggleButtonStyle}" Content="フォルダを選択…" Margin="0,0,6,0" Click="BtnPickFolder_Click"/>
+                <Button Style="{StaticResource PillToggleButtonStyle}" Content="ファイルを追加…" Margin="0,0,6,0" Click="BtnAddFiles_Click"/>
+                <Button Style="{StaticResource DangerButtonStyle}" Content="クリア" Click="BtnClear_Click"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- Rule Builder Card -->
+        <Border Grid.Row="1" Background="{StaticResource BgCardSolid}" BorderBrush="{StaticResource BorderSubtle}"
+                BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+            <StackPanel>
+                <!-- Row 1: Find & Replace -->
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="置換前:" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox x:Name="TxtFind" Grid.Column="1" Style="{StaticResource ZenTextBoxStyle}" Height="28" Margin="0,0,12,0"
+                             TextChanged="Rule_Changed"/>
+                    <TextBlock Grid.Column="2" Text="置換後:" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox x:Name="TxtReplace" Grid.Column="3" Style="{StaticResource ZenTextBoxStyle}" Height="28" Margin="0,0,12,0"
+                             TextChanged="Rule_Changed"/>
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox x:Name="ChkRegex" Style="{StaticResource ZenCheckBoxStyle}" Content="正規表現" Margin="0,0,10,0"
+                                  Checked="Rule_Changed" Unchecked="Rule_Changed"/>
+                        <CheckBox x:Name="ChkIgnoreCase" Style="{StaticResource ZenCheckBoxStyle}" Content="大文字小文字を無視" IsChecked="True"
+                                  Checked="Rule_Changed" Unchecked="Rule_Changed"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Row 2: Prefix / Suffix / Extension -->
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="90"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="先頭文字:" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox x:Name="TxtPrefix" Grid.Column="1" Style="{StaticResource ZenTextBoxStyle}" Height="28" Margin="0,0,12,0"
+                             TextChanged="Rule_Changed"/>
+                    <TextBlock Grid.Column="2" Text="末尾文字:" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox x:Name="TxtSuffix" Grid.Column="3" Style="{StaticResource ZenTextBoxStyle}" Height="28" Margin="0,0,12,0"
+                             TextChanged="Rule_Changed"/>
+                    <TextBlock Grid.Column="4" Text="拡張子変更:" Foreground="#94A3B8" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox x:Name="TxtNewExt" Grid.Column="5" Style="{StaticResource ZenTextBoxStyle}" Height="28"
+                             ToolTip="例: .jpg（空欄で維持）" TextChanged="Rule_Changed"/>
+                </Grid>
+
+                <!-- Row 3: Numbering, Date, LowerExt, Execute & Undo -->
+                <Grid>
+                    <WrapPanel VerticalAlignment="Center">
+                        <CheckBox x:Name="ChkNumber" Style="{StaticResource ZenCheckBoxStyle}" Content="連番付与" Margin="0,0,8,0"
+                                  Checked="Rule_Changed" Unchecked="Rule_Changed"/>
+                        <TextBlock Text="開始:" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <TextBox x:Name="TxtNumStart" Style="{StaticResource ZenTextBoxStyle}" Width="44" Height="25" Text="1" Margin="0,0,8,0"
+                                 TextChanged="Rule_Changed"/>
+                        <TextBlock Text="桁数:" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <TextBox x:Name="TxtNumDigits" Style="{StaticResource ZenTextBoxStyle}" Width="38" Height="25" Text="3" Margin="0,0,14,0"
+                                 TextChanged="Rule_Changed"/>
+                        <CheckBox x:Name="ChkDate" Style="{StaticResource ZenCheckBoxStyle}" Content="更新日 (YYYYMMDD_)" Margin="0,0,14,0"
+                                  Checked="Rule_Changed" Unchecked="Rule_Changed"/>
+                        <CheckBox x:Name="ChkLowerExt" Style="{StaticResource ZenCheckBoxStyle}" Content="拡張子を小文字化"
+                                  Checked="Rule_Changed" Unchecked="Rule_Changed"/>
+                    </WrapPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="BtnUndo" Style="{StaticResource PillToggleButtonStyle}" Content="元に戻す" Margin="0,0,6,0" Click="BtnUndo_Click"/>
+                        <Button x:Name="BtnExecute" Style="{StaticResource PrimaryButtonStyle}" Content="リネームを実行" Padding="14,5" Click="BtnExecute_Click"/>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Live Preview DataGrid -->
+        <Grid Grid.Row="2">
+            <DataGrid x:Name="GridPreview" Style="{StaticResource ZenDataGridStyle}">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="変更前 (Before)" Binding="{Binding OriginalName}" Width="2*" IsReadOnly="True"/>
+                    <DataGridTextColumn Header="変更後 (After)" Binding="{Binding NewName}" Width="2*" IsReadOnly="True"/>
+                    <DataGridTextColumn Header="判定" Binding="{Binding Status}" Width="1*" IsReadOnly="True"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <Border x:Name="DropHint" Background="#990D1422" BorderBrush="#4438BDF8" BorderThickness="1.5"
+                    CornerRadius="10" Margin="18" IsHitTestVisible="False">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <TextBlock Text="ここにファイルまたはフォルダをドラッグ＆ドロップ" Foreground="#CBD5E1"
+                               FontSize="13.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                    <TextBlock Text="上の条件を入力すると、変更前 → 変更後 がリアルタイムでプレビューされます"
+                               Foreground="#64748B" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Status Bar -->
+        <Border Grid.Row="3" Background="#121B2B" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+                CornerRadius="8" Padding="10,6" Margin="0,8,0,0">
+            <TextBlock x:Name="TxtStatus" Text="ファイルを追加するとプレビューが表示されます。" Foreground="#94A3B8" FontSize="11"/>
+        </Border>
+    </Grid>
+</UserControl>
