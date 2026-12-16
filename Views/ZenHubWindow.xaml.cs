@@ -53,6 +53,7 @@ public partial class ZenHubWindow : Window
     private readonly Dictionary<string, ContentControl> _gadgetPages;
     private readonly List<string> _recentGadgetTabs = new(3);
     private string _latestReleaseUrl = GitHubUpdateChecker.ReleasesWebUrl;
+    private UpdateCheckResult? _lastUpdateCheck;
     private bool _suppressSlider;
     private bool _hubProcSortByMemory;
     private SystemSnapshot? _lastSnapshot;
@@ -947,16 +948,59 @@ public partial class ZenHubWindow : Window
     {
         BtnCheckUpdate.IsEnabled = false;
         UpdateStatusBar.Visibility = Visibility.Visible;
+        BtnApplyUpdate.Visibility = Visibility.Collapsed;
         BtnOpenRelease.Visibility = Visibility.Collapsed;
         TxtUpdateStatus.Foreground = NavInactiveFg;
         TxtUpdateStatus.Text = "GitHub Releases を確認中…";
 
-        var res = await GitHubUpdateChecker.CheckLatestAsync("4.0.0");
+        var res = await GitHubUpdateChecker.CheckLatestAsync("4.1.0");
+        _lastUpdateCheck = res;
         _latestReleaseUrl = res.ReleaseUrl;
         TxtUpdateStatus.Text = res.Message;
         TxtUpdateStatus.Foreground = res.HasUpdate ? BrushAmber : (res.Success ? BrushGreen : BrushRed);
+        BtnApplyUpdate.Visibility = res.HasUpdate && (!string.IsNullOrEmpty(res.LiteAssetUrl) || !string.IsNullOrEmpty(res.ZipAssetUrl))
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         BtnOpenRelease.Visibility = res.Success ? Visibility.Visible : Visibility.Collapsed;
         BtnCheckUpdate.IsEnabled = true;
+    }
+
+    private async void BtnApplyUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lastUpdateCheck == null || !_lastUpdateCheck.HasUpdate) return;
+        BtnApplyUpdate.IsEnabled = false;
+        BtnCheckUpdate.IsEnabled = false;
+        TxtUpdateStatus.Foreground = BrushCpu;
+
+        var progress = new Progress<(int Percent, string Status)>(p =>
+        {
+            TxtUpdateStatus.Text = p.Status;
+        });
+
+        var staged = await GitHubUpdateChecker.DownloadAndStageUpdateAsync(_lastUpdateCheck, progress);
+        if (!staged.Success)
+        {
+            TxtUpdateStatus.Foreground = BrushRed;
+            TxtUpdateStatus.Text = staged.Message;
+            BtnApplyUpdate.IsEnabled = true;
+            BtnCheckUpdate.IsEnabled = true;
+            return;
+        }
+
+        TxtUpdateStatus.Foreground = BrushGreen;
+        TxtUpdateStatus.Text = $"{staged.Message} — 入れ替えて再起動しています…";
+
+        if (GitHubUpdateChecker.LaunchStagedReplacer(staged, Environment.ProcessId, "--hub"))
+        {
+            ExitRequested?.Invoke();
+        }
+        else
+        {
+            TxtUpdateStatus.Foreground = BrushRed;
+            TxtUpdateStatus.Text = "更新ランチャーの起動に失敗しました。";
+            BtnApplyUpdate.IsEnabled = true;
+            BtnCheckUpdate.IsEnabled = true;
+        }
     }
 
     private void Hotkeys_SaveClick(object sender, RoutedEventArgs e)

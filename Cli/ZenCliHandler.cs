@@ -82,7 +82,7 @@ public static class ZenCliHandler
             return cmd switch
             {
                 "help" or "--help" or "-h" => HandleHelp(json),
-                "version" or "--version" => PrintOk(json, new { version = "4.0.0", product = "Zen Gadgets" }, "Zen Gadgets 4.0.0"),
+                "version" or "--version" => PrintOk(json, new { version = "4.1.0", product = "Zen Gadgets" }, "Zen Gadgets 4.1.0"),
                 "status" => HandleStatus(json),
                 "launch" => HandleLaunch(rest, json),
                 "eject" => HandleEject(rest, json),
@@ -1323,10 +1323,34 @@ public static class ZenCliHandler
     // ==================== update ====================
     private static int HandleUpdate(string[] args, bool json)
     {
-        var res = GitHubUpdateChecker.CheckLatestAsync("4.0.0").GetAwaiter().GetResult();
-        return res.Success
-            ? PrintOk(json, res, res.Message)
-            : PrintError(json, res.Message, res);
+        string sub = args.Length > 0 ? args[0].ToLowerInvariant() : "check";
+        var res = GitHubUpdateChecker.CheckLatestAsync("4.1.0").GetAwaiter().GetResult();
+        if (!res.Success)
+            return PrintError(json, res.Message, res);
+
+        if (sub == "apply")
+        {
+            if (!res.HasUpdate)
+                return PrintOk(json, new { updated = false, res.CurrentVersion, res.LatestTag, res.Message }, res.Message);
+
+            var staged = GitHubUpdateChecker.DownloadAndStageUpdateAsync(res).GetAwaiter().GetResult();
+            if (!staged.Success)
+                return PrintError(json, staged.Message, staged);
+
+            bool launched = GitHubUpdateChecker.LaunchStagedReplacer(staged, Environment.ProcessId, "--minimized");
+            if (!launched)
+                return PrintError(json, "Failed to launch updater process.");
+
+            return PrintOk(json, new
+            {
+                updated = true,
+                targetVersion = res.LatestTag,
+                verifiedSha256 = staged.VerifiedSha256,
+                message = $"Staged {res.LatestTag} (SHA-256 verified={staged.VerifiedSha256}). Replacing now."
+            }, $"Updating to {res.LatestTag}...");
+        }
+
+        return PrintOk(json, res, res.Message);
     }
 
     // ==================== selftest (instantiates all 27 tabs & views) ====================
@@ -1438,11 +1462,11 @@ public static class ZenCliHandler
             "dev json|base64|url|hash|time <input> [--json]   : Offline developer data/hash conversions",
             "pass gen|phrase|uuid [--length N] [--json]       : Cryptographic password / passphrase / UUID generator",
             "backup export|import <file.json> [--json]        : Export or import all Zen Gadgets settings",
-            "update check [--json]                            : Manually check GitHub Releases for updates",
+            "update check|apply [--json]                      : Check or seamlessly apply GitHub Releases update",
             "gadgets list|enable|disable|order ... [--json]   : Manage gadget ON/OFF and display order"
         };
-        return PrintOk(json, new { product = "Zen Gadgets", version = "4.0.0", commands },
-            "Zen Gadgets v4.0.0 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
+        return PrintOk(json, new { product = "Zen Gadgets", version = "4.1.0", commands },
+            "Zen Gadgets v4.1.0 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
     }
 
     // ==================== IPC & Helpers ====================
