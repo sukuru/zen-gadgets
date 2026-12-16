@@ -33,7 +33,7 @@
 | **Zen Clip** | OS イベント駆動の軽量クリップボード履歴（検索・定型文ピン留め） |
 | **Zen Screen** | DisplayPort Hot-Plug 対策の疑似画面オフ（黒幕＋DDC/CI 輝度 0% 自動復元＋配置自動復元） |
 | **Zen Pin** | 任意のウィンドウをワンクリックで「常に最前面」固定＆透過度（35%〜100%）調整 |
-| **Zen Audio** | スピーカー⇔ヘッドホンをハブ・トレイ・ホットキーから 1 クリック切替、音量・ミュート操作 |
+| **Zen Audio** | スピーカー⇔ヘッドホン 1 クリック切替、**デバイス別の個別音量調整**、および**稼働中アプリ別の個別音量ミキサー＆個別ミュート**（Core Audio セッション制御） |
 | **Zen Note** | 複数メモを 0.5 秒ごとに自動保存。検索・ピン留め・`.txt`/`.md` 書き出し |
 | **Zen Snap** | 画像の一括リサイズ・圧縮（JPG/PNG/BMP）＆ EXIF/GPS 位置情報の完全削除 |
 | **Zen Rename** | 置換・正規表現・連番・日付付与・拡張子変更のリアルタイムプレビュー付き一括リネーム＆安全 Undo |
@@ -60,8 +60,8 @@
 
 ## ダウンロード & 使い方（インストール不要）
 
-1. 右側の **[Releases](../../releases/latest)** から最新の `ZenGadgets_v3.0.1_win-x64.zip`（ランタイム同梱版・事前導入不要）をダウンロードして展開します。
-   - ※ `.NET 8 Desktop Runtime` 導入済み PC なら超軽量版 `ZenGadgets-v3.0.1-lite.exe`（約 1 MB）も利用できます。
+1. 右側の **[Releases](../../releases/latest)** から最新の `ZenGadgets_v3.1.0_win-x64.zip`（ランタイム同梱版・事前導入不要）をダウンロードして展開します。
+   - ※ `.NET 8 Desktop Runtime` 導入済み PC なら超軽量版 `ZenGadgets-v3.1.0-lite.exe`（約 1 MB）も利用できます。
 2. `ZenGadgets.exe` をダブルクリックして起動します。
 
 ### AI エージェント / スクリプト向け CLI（`--json` 対応）
@@ -74,7 +74,8 @@ ZenGadgets.exe timer start 3 --label "麺" --json # カウントダウン開始�
 ZenGadgets.exe net ports --json                  # 使用中ポート＆プロセス一覧（adapters / ip / wol 対応）
 ZenGadgets.exe qr generate "https://example.com" --out qr.png --json
 ZenGadgets.exe backup export "backup.json" --json # 全設定エクスポート / import
-ZenGadgets.exe audio list --json                 # 出力デバイス・音量一覧（set / volume / mute）
+ZenGadgets.exe audio list --json                 # 出力デバイス別音量＆アプリ別音量セッション一覧
+ZenGadgets.exe audio app-volume "chrome" 50 --json # アプリ別の個別音量を変更（app-mute / device-volume も対応）
 ZenGadgets.exe gadgets list --json               # 全 18 ガジェット ON/OFF・並び順管理
 ```
 

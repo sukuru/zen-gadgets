@@ -74,7 +74,7 @@ public static class ZenCliHandler
             return cmd switch
             {
                 "help" or "--help" or "-h" => HandleHelp(json),
-                "version" or "--version" => PrintOk(json, new { version = "3.0.2", product = "Zen Gadgets" }, "Zen Gadgets 3.0.2"),
+                "version" or "--version" => PrintOk(json, new { version = "3.1.0", product = "Zen Gadgets" }, "Zen Gadgets 3.1.0"),
                 "status" => HandleStatus(json),
                 "launch" => HandleLaunch(rest, json),
                 "eject" => HandleEject(rest, json),
@@ -673,10 +673,87 @@ public static class ZenCliHandler
         if (sub == "list")
         {
             var devices = ZenAudioEngine.GetPlaybackDevices();
+            var apps = ZenAudioEngine.GetAppSessions();
             var (vol, muted) = ZenAudioEngine.GetMasterVolume();
-            return PrintOk(json, new { volumePercent = vol, muted, count = devices.Count, devices },
-                $"Volume: {vol}% {(muted ? "[MUTED]" : "")}\n" +
-                string.Join(Environment.NewLine, devices.Select((d, i) => $"[{i}] {(d.IsDefault ? "* " : "  ")}{d.Name} (id={d.Id})")));
+            return PrintOk(json, new { volumePercent = vol, muted, deviceCount = devices.Count, devices, appCount = apps.Count, apps },
+                $"Master Volume: {vol}% {(muted ? "[MUTED]" : "")}\n" +
+                "[Devices]\n" +
+                string.Join(Environment.NewLine, devices.Select((d, i) => $"  [{i}] {(d.IsDefault ? "* " : "  ")}{d.Name} ({d.VolumePercent}%{(d.Muted ? " MUTED" : "")})")) +
+                "\n[Apps]\n" +
+                (apps.Count == 0 ? "  (none)" : string.Join(Environment.NewLine, apps.Select(a => $"  [PID {a.Pid}] {(a.IsActive ? "[PLAYING] " : "")}{a.DisplayName}: {a.VolumePercent}%{(a.Muted ? " MUTED" : "")}"))));
+        }
+
+        if (sub == "apps")
+        {
+            var apps = ZenAudioEngine.GetAppSessions();
+            return PrintOk(json, new { count = apps.Count, apps },
+                apps.Count == 0
+                    ? "No active audio application sessions."
+                    : string.Join(Environment.NewLine, apps.Select(a => $"[PID {a.Pid}] {(a.IsActive ? "* " : "  ")}{a.DisplayName} ({a.ProcessName}): {a.VolumePercent}%{(a.Muted ? " [MUTED]" : "")}")));
+        }
+
+        if (sub == "app-volume")
+        {
+            string? query = GetPositional(rest, 0);
+            string? valStr = GetPositional(rest, 1);
+            if (string.IsNullOrWhiteSpace(query) || !int.TryParse(valStr, out int pct))
+                return PrintError(json, "Usage: audio app-volume <process-or-pid> <0..100>");
+
+            var apps = ZenAudioEngine.GetAppSessions();
+            var target = ZenAudioEngine.FindAppSession(apps, query);
+            if (target == null) return PrintError(json, $"Audio app session not found: {query}");
+
+            int clamped = Math.Clamp(pct, 0, 100);
+            bool ok = ZenAudioEngine.SetAppVolume(target, clamped);
+            if (ok && target.Muted && clamped > 0) ZenAudioEngine.SetAppMute(target, false);
+            return ok
+                ? PrintOk(json, new { target.Pid, target.ProcessName, target.DisplayName, volumePercent = clamped }, $"Set {target.ProcessName} volume to {clamped}%")
+                : PrintError(json, $"Failed to set volume for {target.ProcessName}");
+        }
+
+        if (sub == "app-mute")
+        {
+            string? query = GetPositional(rest, 0);
+            if (string.IsNullOrWhiteSpace(query))
+                return PrintError(json, "Usage: audio app-mute <process-or-pid> [on|off|toggle]");
+
+            var apps = ZenAudioEngine.GetAppSessions();
+            var target = ZenAudioEngine.FindAppSession(apps, query);
+            if (target == null) return PrintError(json, $"Audio app session not found: {query}");
+
+            string mode = (GetPositional(rest, 1) ?? "toggle").ToLowerInvariant();
+            bool mute = mode switch
+            {
+                "on" or "true" or "1" => true,
+                "off" or "false" or "0" => false,
+                _ => !target.Muted
+            };
+            bool ok = ZenAudioEngine.SetAppMute(target, mute);
+            return ok
+                ? PrintOk(json, new { target.Pid, target.ProcessName, muted = mute }, $"{target.ProcessName} mute -> {(mute ? "ON" : "OFF")}")
+                : PrintError(json, $"Failed to change mute for {target.ProcessName}");
+        }
+
+        if (sub == "device-volume")
+        {
+            string? query = GetPositional(rest, 0);
+            string? valStr = GetPositional(rest, 1);
+            if (string.IsNullOrWhiteSpace(query) || !int.TryParse(valStr, out int pct))
+                return PrintError(json, "Usage: audio device-volume <device-name-or-index> <0..100>");
+
+            var devices = ZenAudioEngine.GetPlaybackDevices();
+            AudioDeviceInfo? dev = int.TryParse(query, out int idx) && idx >= 0 && idx < devices.Count
+                ? devices[idx]
+                : devices.FirstOrDefault(d => d.Id.Equals(query, StringComparison.OrdinalIgnoreCase))
+                  ?? devices.FirstOrDefault(d => d.Name.Contains(query, StringComparison.OrdinalIgnoreCase));
+            if (dev == null) return PrintError(json, $"Audio device not found: {query}");
+
+            int clamped = Math.Clamp(pct, 0, 100);
+            bool ok = ZenAudioEngine.SetDeviceVolume(dev.Id, clamped);
+            if (ok && dev.Muted && clamped > 0) ZenAudioEngine.SetDeviceMute(dev.Id, false);
+            return ok
+                ? PrintOk(json, new { dev.Id, dev.Name, volumePercent = clamped }, $"Set device '{dev.Name}' volume to {clamped}%")
+                : PrintError(json, $"Failed to set volume for '{dev.Name}'");
         }
 
         if (sub == "set")
@@ -1032,7 +1109,7 @@ public static class ZenCliHandler
     // ==================== update ====================
     private static int HandleUpdate(string[] args, bool json)
     {
-        var res = GitHubUpdateChecker.CheckLatestAsync("3.0.2").GetAwaiter().GetResult();
+        var res = GitHubUpdateChecker.CheckLatestAsync("3.1.0").GetAwaiter().GetResult();
         return res.Success
             ? PrintOk(json, res, res.Message)
             : PrintError(json, res.Message, res);
@@ -1127,7 +1204,7 @@ public static class ZenCliHandler
             "awake on|off|status [--minutes N] [--json]       : Control sleep prevention (via resident)",
             "screen monitors|blackout|wake|save-layout|restore-layout [--monitor X] [--json]",
             "pin list|set|reset ... [--json]                  : Window Always-On-Top & opacity control",
-            "audio list|set|volume|mute ... [--json]          : Switch audio output device & control master volume",
+            "audio list|apps|set|volume|mute|app-volume|app-mute|device-volume ... [--json]",
             "note list|get|add|delete ... [--json]            : Manage quick notes",
             "snap convert <path> [--format|--quality|--max-edge|--out|--keep-exif] [--json]",
             "rename preview|run|undo <dir> [--find|--replace|--regex|--prefix|--suffix|--number|--date|--ext] [--json]",
@@ -1140,8 +1217,8 @@ public static class ZenCliHandler
             "update check [--json]                            : Manually check GitHub Releases for updates",
             "gadgets list|enable|disable|order ... [--json]   : Manage gadget ON/OFF and display order"
         };
-        return PrintOk(json, new { product = "Zen Gadgets", version = "3.0.2", commands },
-            "Zen Gadgets v3.0.2 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
+        return PrintOk(json, new { product = "Zen Gadgets", version = "3.1.0", commands },
+            "Zen Gadgets v3.1.0 CLI (AI-Agent & Script Ready)\n\n" + string.Join(Environment.NewLine, commands));
     }
 
     // ==================== IPC & Helpers ====================

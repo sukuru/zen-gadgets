@@ -6,69 +6,141 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Grid Grid.Row="0" Margin="0,0,0,12">
+        <Grid Grid.Row="0" Margin="0,0,0,10">
             <StackPanel>
-                <TextBlock Text="Zen Audio — 音声出力切替 &amp; 音量コントロール" Foreground="#F8FAFC" FontSize="17" FontWeight="Bold"/>
-                <TextBlock Text="スピーカー・ヘッドホン・モニター音声をワンクリックで即切替。トレイメニューや CLI からも切り替えられます。"
+                <TextBlock Text="Zen Audio — 出力切替 &amp; アプリ別音量ミキサー" Foreground="#F8FAFC" FontSize="17" FontWeight="Bold"/>
+                <TextBlock Text="出力デバイスごとの個別音量・切替と、稼働中アプリごとの個別音量・ミュートを 1 画面で調整できます。"
                            Foreground="#94A3B8" FontSize="11.5" Margin="0,2,0,0"/>
             </StackPanel>
-            <Button HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource PillToggleButtonStyle}"
-                    Content="デバイス再読込" Click="BtnRefresh_Click"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button Style="{StaticResource PillToggleButtonStyle}" Content="全アプリを100%に戻す" Margin="0,0,6,0" Click="BtnResetApps_Click"/>
+                <Button Style="{StaticResource PrimaryButtonStyle}" Content="再読込" Padding="12,5" Click="BtnRefresh_Click"/>
+            </StackPanel>
         </Grid>
 
-        <!-- Master Volume Card -->
-        <Border Grid.Row="1" Background="{StaticResource BgCardSolid}" BorderBrush="#3838BDF8" BorderThickness="1"
-                CornerRadius="12" Padding="16,12" Margin="0,0,0,11">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                    <TextBlock Text="マスター音量" Foreground="#94A3B8" FontSize="10.5"/>
-                    <TextBlock x:Name="TxtVolPct" Text="50%" Foreground="#38BDF8" FontSize="20" FontWeight="Bold"/>
-                </StackPanel>
-                <Slider x:Name="SldVolume" Grid.Column="1" Minimum="0" Maximum="100" VerticalAlignment="Center"
-                        ValueChanged="SldVolume_ValueChanged"/>
-                <Button x:Name="BtnMute" Grid.Column="2" Style="{StaticResource PillToggleButtonStyle}" Content="ミュート"
-                        Margin="14,0,0,0" Padding="14,6" VerticalAlignment="Center" Click="BtnMute_Click"/>
-            </Grid>
-        </Border>
+        <!-- Scrollable Unified Mixer Workspace -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+            <StackPanel>
 
-        <!-- Playback Devices List -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
-            <ItemsControl x:Name="DeviceList">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border Background="{StaticResource BgCardSolid}" BorderBrush="{Binding CardBorder}"
-                                BorderThickness="1" CornerRadius="11" Padding="14,11" Margin="0,0,0,8">
-                            <Grid>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Ellipse Width="9" Height="9" Fill="{Binding StatusDot}" Margin="0,0,11,0"/>
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding Name}" Foreground="#F1F5F9" FontSize="13" FontWeight="SemiBold"/>
-                                        <TextBlock Text="{Binding StateLabel}" Foreground="{Binding StateColor}" FontSize="10.5" Margin="0,2,0,0"/>
-                                    </StackPanel>
-                                </StackPanel>
-                                <Button HorizontalAlignment="Right" VerticalAlignment="Center"
-                                        Style="{StaticResource PrimaryButtonStyle}" Content="{Binding ButtonLabel}"
-                                        IsEnabled="{Binding CanSwitch}" Tag="{Binding Raw}" Click="BtnSwitch_Click"/>
-                            </Grid>
+                <!-- Section 1: Per-Application Volume Mixer -->
+                <Grid Margin="0,0,0,7">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="アプリ別の音量ミキサー（現在の出力先）" Foreground="#38BDF8" FontSize="12.5" FontWeight="SemiBold"/>
+                        <Border CornerRadius="6" Background="#1E293B" Padding="7,1.5" Margin="8,0,0,0">
+                            <TextBlock x:Name="TxtAppCount" Text="0 アプリ" Foreground="#94A3B8" FontSize="10" FontWeight="SemiBold"/>
                         </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                    </StackPanel>
+                </Grid>
+
+                <Border x:Name="EmptyAppsCard" Visibility="Collapsed" Background="{StaticResource BgCardSolid}"
+                        BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14,14" Margin="0,0,0,12">
+                    <TextBlock Text="現在音声セッションを開いているアプリはありません（音楽・動画・ゲーム等を再生するとここに表示されます）。"
+                               Foreground="#64748B" FontSize="11.5" HorizontalAlignment="Center"/>
+                </Border>
+
+                <ItemsControl x:Name="AppSessionList" Margin="0,0,0,14">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{StaticResource BgCardSolid}" BorderBrush="{Binding CardBorder}"
+                                    BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,0,0,6">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- App Icon / Fallback Badge -->
+                                    <Grid Grid.Column="0" Width="28" Height="28" Margin="0,0,11,0" VerticalAlignment="Center">
+                                        <Border CornerRadius="7" Background="#1A38BDF8" Visibility="{Binding FallbackVisibility}">
+                                            <TextBlock Text="{Binding Initial}" Foreground="#38BDF8" FontSize="12" FontWeight="Bold"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    </Grid>
+
+                                    <!-- App Name & Active Playing Badge -->
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Visibility="{Binding ActiveBadgeVisibility}" CornerRadius="5" Background="#2634D399" Padding="6,1" Margin="0,0,7,0">
+                                                <TextBlock Text="再生中" Foreground="#34D399" FontSize="9.5" FontWeight="Bold"/>
+                                            </Border>
+                                            <TextBlock Text="{Binding Title}" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Subtitle}" Foreground="#64748B" FontSize="10.5" Margin="0,1.5,0,0"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+
+                                    <!-- Individual App Volume Slider & Mute -->
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding VolumeText}" Foreground="{Binding VolumeColor}" FontSize="11.5" FontWeight="SemiBold"
+                                                   Width="54" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <Slider Width="155" Minimum="0" Maximum="100" TickFrequency="1"
+                                                Value="{Binding VolumePercent, Mode=TwoWay}" Tag="{Binding}"
+                                                VerticalAlignment="Center" Margin="0,0,10,0"
+                                                ValueChanged="SldAppVolume_ValueChanged"/>
+                                        <Button Style="{StaticResource PillToggleButtonStyle}" Content="{Binding MuteLabel}" Width="74"
+                                                Tag="{Binding}" Click="BtnAppMute_Click"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Section 2: Playback Output Devices (with per-device volume & 1-click default switch) -->
+                <TextBlock Text="再生出力デバイス（デバイス別の個別音量 &amp; 出力先切替）" Foreground="#38BDF8"
+                           FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,7"/>
+
+                <ItemsControl x:Name="DeviceList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{StaticResource BgCardSolid}" BorderBrush="{Binding CardBorder}"
+                                    BorderThickness="1" CornerRadius="11" Padding="13,10" Margin="0,0,0,7">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <Ellipse Width="9" Height="9" Fill="{Binding StatusDot}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" Foreground="#F1F5F9" FontSize="12.5" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding StateLabel}" Foreground="{Binding StateColor}" FontSize="10.5" Margin="0,1.5,0,0"/>
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding VolumeText}" Foreground="{Binding VolumeColor}" FontSize="11.5" FontWeight="SemiBold"
+                                                   Width="54" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <Slider Width="125" Minimum="0" Maximum="100" TickFrequency="1"
+                                                Value="{Binding VolumePercent, Mode=TwoWay}" Tag="{Binding}"
+                                                VerticalAlignment="Center" Margin="0,0,8,0"
+                                                ValueChanged="SldDeviceVolume_ValueChanged"/>
+                                        <Button Style="{StaticResource PillToggleButtonStyle}" Content="{Binding MuteLabel}" Width="70"
+                                                Margin="0,0,7,0" Tag="{Binding}" Click="BtnDeviceMute_Click"/>
+                                        <Button Style="{StaticResource PrimaryButtonStyle}" Content="{Binding SwitchLabel}" Width="96" Padding="8,5"
+                                                IsEnabled="{Binding CanSwitch}" Tag="{Binding}" Click="BtnSwitch_Click"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+            </StackPanel>
         </ScrollViewer>
 
         <!-- Status -->
-        <Border Grid.Row="3" Background="#121B2B" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
+        <Border Grid.Row="2" Background="#121B2B" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1"
                 CornerRadius="8" Padding="10,6" Margin="0,8,0,0">
             <TextBlock x:Name="TxtStatus" Text="準備完了" Foreground="#94A3B8" FontSize="11"/>
         </Border>

@@ -124,7 +124,7 @@ public partial class ZenHubWindow : Window
         ["clip"] = ("Zen Clip", "イベント常駐", Color.FromRgb(251, 113, 133), "クリップボード履歴の自動記録（待機 CPU 0%）＆定型文ピン留め"),
         ["screen"] = ("Zen Screen", "DP 対策", Color.FromRgb(56, 189, 248), "DP Hot-Plug 対策の疑似画面オフ（DDC/CI 輝度0%＋配置復元）"),
         ["pin"] = ("Zen Pin", "オンデマンド", Color.FromRgb(56, 189, 248), "任意のウィンドウを最前面固定＆透過度調整"),
-        ["audio"] = ("Zen Audio", "オーディオ", Color.FromRgb(52, 211, 153), "再生デバイスを1クリック切替＆マスター音量・ミュート操作"),
+        ["audio"] = ("Zen Audio", "ミキサー", Color.FromRgb(52, 211, 153), "再生デバイス1クリック切替・デバイス別音量・アプリ別の個別音量ミキサー＆ミュート"),
         ["note"] = ("Zen Note", "メモ帳", Color.FromRgb(251, 191, 36), "複数タブの軽量自動保存メモ帳（検索・ピン留め・書き出し対応）"),
         ["snap"] = ("Zen Snap", "画像処理", Color.FromRgb(167, 139, 250), "画像の一括リサイズ・圧縮・EXIF/GPS位置情報の完全削除"),
         ["rename"] = ("Zen Rename", "一括処理", Color.FromRgb(251, 113, 133), "置換・正規表現・連番・日付付与による安全な一括リネーム＆Undo"),
@@ -837,7 +837,7 @@ public partial class ZenHubWindow : Window
         TxtUpdateStatus.Foreground = NavInactiveFg;
         TxtUpdateStatus.Text = "GitHub Releases を確認中…";
 
-        var res = await GitHubUpdateChecker.CheckLatestAsync("3.0.2");
+        var res = await GitHubUpdateChecker.CheckLatestAsync("3.1.0");
         _latestReleaseUrl = res.ReleaseUrl;
         TxtUpdateStatus.Text = res.Message;
         TxtUpdateStatus.Foreground = res.HasUpdate ? BrushAmber : (res.Success ? BrushGreen : BrushRed);
